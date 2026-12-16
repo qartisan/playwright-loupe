@@ -527,3 +527,26 @@ export function rootsFromStack(stack: string, testFile: string): string[] {
   }
   return [...roots];
 }
+
+/**
+ * A file as a report may show it: relative to `baseDir`, with `/` separators on every platform, never absolute.
+ * Not masked: the caller masks it (`mask` only tells what the mask would change). With no relative form (another
+ * drive on Windows) or none to show (`baseDir` itself), the bare file name.
+ *
+ * A relative path reveals only the segments after the common ancestor of the folder and the file. It is kept when
+ * that ancestor is inside a home directory, or is one (the mask changes it): the segments below it name no home,
+ * so `../loupe.notes.json` in a repository under the home stays. Otherwise the segments may enter a home from above
+ * it (`/home`, `/`, `C:\Users`, a drive root: `../../../bob/x`), which the mask finds in the absolute path, from
+ * them alone since the ancestor holds nothing to mask: the bare file name. The bare name too when the relative path
+ * itself holds something to mask (a `redact.env` value).
+ */
+export function shownPath(file: string, baseDir: string, mask: (text: string) => string, paths: path.PlatformPath = path): string {
+  const relative = paths.relative(baseDir, file);
+  if (relative === '' || paths.isAbsolute(relative)) return paths.basename(file);
+  const segments = relative.split(paths.sep);
+  const up = segments.findIndex((segment) => segment !== '..');
+  const ancestor = paths.resolve(baseDir, ...segments.slice(0, up === -1 ? segments.length : up));
+  const insideHome = mask(ancestor) !== ancestor;
+  const bare = mask(relative) !== relative || (!insideHome && mask(file) !== file);
+  return (bare ? paths.basename(file) : relative).split(paths.sep).join('/');
+}

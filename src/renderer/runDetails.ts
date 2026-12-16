@@ -16,6 +16,7 @@ const SCOPE_REASON_LABELS: Record<string, string> = {
   'last-failed': '--last-failed',
   'only-changed': '--only-changed',
   'test-list': 'test list',
+  'unknown-option': 'option unknown to Loupe',
   only: 'test.only',
   shard: 'single shard',
   list: '--list (no test ran)',

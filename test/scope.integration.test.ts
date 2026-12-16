@@ -10,6 +10,8 @@ const { version } = createRequire(import.meta.url)('@playwright/test/package.jso
 const [major = 0, minor = 0] = version.split('.').map(Number);
 /** `default: false` on a project exists from Playwright 1.64. */
 const SUPPORTS_DEFAULT_PROJECTS = major > 1 || (major === 1 && minor >= 64);
+/** From Playwright 1.61, arguments after `--` are no test filters. */
+const DROPS_AFTER_DASH_DASH = major > 1 || (major === 1 && minor >= 61);
 
 /**
  * Run scope detection against real Playwright runs. CI runs it on the minimum
@@ -55,6 +57,18 @@ describe('run scope with a real Playwright run', () => {
     const report = run('file-filter', ['plain.spec.ts']);
     expect(ran(report)).toEqual(['main > runs when selected', 'setup > prepares']);
     expect(report.run.scopeReasons).toEqual(['file-filter']);
+  }, 60_000);
+
+  it('reads arguments after -- as this Playwright does: filters before 1.61, nothing from 1.61', () => {
+    const report = run('dash-dash', ['--', 'plain.spec.ts']);
+    if (DROPS_AFTER_DASH_DASH) {
+      // Every test file runs, so the test.only applies.
+      expect(ran(report)).toEqual(['main > runs alone', 'setup > prepares']);
+      expect(report.run.scopeReasons).toEqual(['only']);
+    } else {
+      expect(ran(report)).toEqual(['main > runs when selected', 'setup > prepares']);
+      expect(report.run.scopeReasons).toEqual(['file-filter']);
+    }
   }, 60_000);
 
   it('does not treat a project needed as a dependency as left out', () => {

@@ -78,6 +78,7 @@ describe('partialPillText', () => {
     ['last-failed', 'Partial: --last-failed'],
     ['only-changed', 'Partial: --only-changed'],
     ['test-list', 'Partial: test list'],
+    ['unknown-option', 'Partial: option unknown to Loupe'],
     ['only', 'Partial: test.only'],
     ['shard', 'Partial: single shard'],
     ['list', 'Partial: --list (no test ran)'],

@@ -44,6 +44,7 @@ import { EMPTY_OUTPUT, limitOutputs, maskOutput } from './output.js';
 import { createPathRewriter, isStrictlyUnder, rewriteReportPaths, rootsFromStack, type PathRewriter } from './paths.js';
 import { esmImportLocation, isUsableLocation } from './runErrors.js';
 import { detectScopeReasons, resolveScope } from './scope.js';
+import { isDefaultGrep } from './selection.js';
 import { DEFAULT_REDACT, createRedactor, mapReportStrings, type AttemptRedactor, type RedactOptions, type Redactor } from './redact.js';
 import { errorSignature, stripAnsi, stripMergeTagPrefix } from './signature.js';
 import { TRACE_VIEWER_FOLDER } from './traceViewer.js';
@@ -246,10 +247,6 @@ function countOutcome(stats: Stats, outcome: Outcome): void {
 
 function toAnnotation(annotation: { type: string; description?: string | undefined }): Annotation {
   return { type: annotation.type, description: annotation.description ?? null };
-}
-
-function isDefaultGrep(grep: RegExp | RegExp[]): boolean {
-  return grep instanceof RegExp && grep.source === '.*' && grep.flags === '';
 }
 
 /**
@@ -498,6 +495,7 @@ export async function buildReport(
   const extra = config as { argv?: string[]; filteredProjects?: Array<{ name: string }> };
   const detected = detectScopeReasons({
     argv: extra.argv ?? process.argv,
+    version: config.version,
     configGrep: !isDefaultGrep(config.grep) || config.grepInvert !== null,
     shard: config.shard !== null,
     projects: config.projects.map((project) => ({

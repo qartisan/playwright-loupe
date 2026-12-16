@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { optionChoices, optionKind, type OptionKind } from '../src/core/scope.js';
+import { optionChoices, optionKind, optionRole, type OptionKind } from '../src/core/scope.js';
 import { playwright } from './helpers/fixtures.js';
 
 /**
@@ -19,8 +19,11 @@ interface HelpOption {
   description: string;
 }
 
-/** Option lines: two spaces, the short name, the long name, the argument, then two spaces and the description. */
-const OPTION_LINE = /^ {2}(-[A-Za-z]|--[a-z][a-z-]*)(?:, (--[a-z][a-z-]*))?(?: (<[^>]+>|\[[^\]]+\]))?(?: {2,}|$)/;
+/**
+ * Option lines: two spaces, the short name, the long name, the argument, then two spaces and the description. A
+ * short name can have two letters: `-gv, --grep-invert` on Playwright 1.52 and 1.53.
+ */
+const OPTION_LINE = /^ {2}(-[A-Za-z]{1,2}|--[a-z][a-z-]*)(?:, (--[a-z][a-z-]*))?(?: (<[^>]+>|\[[^\]]+\]))?(?: {2,}|$)/;
 
 function parseHelp(help: string): HelpOption[] {
   const options: HelpOption[] = [];
@@ -75,6 +78,11 @@ describe('the options of the installed `playwright test`', () => {
         .map((name) => `${option.term}: the help says ${option.kind}, src/core/scope.ts says ${optionKind(name) ?? 'unknown'}`),
     );
     expect(wrong, 'Classify these options in src/core/scope.ts').toEqual([]);
+  });
+
+  it('each have a role in the selection', () => {
+    const missing = options.flatMap((option) => option.names.filter((name) => optionRole(name) === null));
+    expect(missing, 'Give these options a role in src/core/scope.ts (select, state or none)').toEqual([]);
   });
 
   it('give the choices Loupe expects to the options whose value is restricted', () => {

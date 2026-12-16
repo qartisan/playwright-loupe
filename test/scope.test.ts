@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   detectScopeReasons,
+  knownOptions,
   optionKind,
+  optionRole,
   parseScopeOverride,
   parseTestCommand,
   resolveScope,
@@ -50,11 +52,55 @@ describe('parseTestCommand', () => {
     expect(command?.options).toEqual(new Set(['--grep', '-g', '--reporter']));
   });
 
-  it('treats flags, and unknown options, as taking no value', () => {
+  it('treats flags as taking no value', () => {
     expect(parseTestCommand([...BIN, 'test', '--headed', 'a.spec.ts'])?.filters).toEqual(['a.spec.ts']);
     expect(parseTestCommand([...BIN, 'test', '-x', 'a.spec.ts'])?.filters).toEqual(['a.spec.ts']);
-    // An option Loupe does not know: its value, if it has one, is taken as a filter.
-    expect(parseTestCommand([...BIN, 'test', '--some-future-option', 'a.spec.ts'])?.filters).toEqual(['a.spec.ts']);
+  });
+
+  it('records options it does not know by name, and never reads the token after one as a file filter', () => {
+    const command = parseTestCommand([...BIN, 'test', '--some-future-option', 's3cr3t', 'b.spec.ts', '--other=x', '--some-future-option']);
+    expect(command?.filters).toEqual(['b.spec.ts']);
+    expect(command?.unknown).toEqual(['--some-future-option', '--other']);
+    expect(command?.values.size).toBe(0);
+    // An option after it is still read.
+    expect(parseTestCommand([...BIN, 'test', '--some-future-option', '--grep', 'x'])?.values.get('--grep')).toEqual(['x']);
+  });
+
+  it('keeps the values of the options, under their long name, in command-line order', () => {
+    const command = parseTestCommand([...BIN, 'test', '-g', '@a', '--project', 'app', 'hooks', '--grep=@b', '-G@slow', '--project=api', '-c', 'e2e.config.ts', '--headed', 'login']);
+    expect(command?.values).toEqual(
+      new Map([
+        ['--grep', ['@a', '@b']],
+        ['--project', ['app', 'hooks', 'api']],
+        ['--grep-invert', ['@slow']],
+        ['--config', ['e2e.config.ts']],
+      ]),
+    );
+    expect(command?.filters).toEqual(['login']);
+  });
+
+  it('reads -gv as --grep-invert on Playwright 1.52 and 1.53, as -g v from 1.54', () => {
+    for (const version of ['1.52.0', '1.53.2']) {
+      const command = parseTestCommand([...BIN, 'test', '-gv', '@flaky', 'a.spec.ts'], version);
+      expect(command?.values.get('--grep-invert'), version).toEqual(['@flaky']);
+      expect(command?.filters, version).toEqual(['a.spec.ts']);
+    }
+    for (const version of ['1.54.0', '1.66.0', undefined]) {
+      const command = parseTestCommand([...BIN, 'test', '-gv', '@flaky'], version);
+      expect(command?.values.get('--grep'), version).toEqual(['v']);
+      expect(command?.values.has('--grep-invert'), version).toBe(false);
+      expect(command?.filters, version).toEqual(['@flaky']);
+    }
+  });
+
+  it('knows the role of each option in the selection', () => {
+    expect(optionRole('--project')).toBe('select');
+    expect(optionRole('-gv')).toBe('select');
+    expect(optionRole('--last-failed')).toBe('state');
+    expect(optionRole('--only-changed')).toBe('state');
+    expect(optionRole('--workers')).toBe('none');
+    expect(optionRole('--some-future-option')).toBeNull();
+    for (const name of knownOptions()) expect(optionRole(name), name).not.toBeNull();
   });
 
   it.each([
@@ -98,11 +144,16 @@ describe('parseTestCommand', () => {
     expect(parseTestCommand([...BIN, 'test', '--project', 'a', 'b'])?.filters).toEqual([]);
     // The = form takes a single value.
     expect(parseTestCommand([...BIN, 'test', '--project=a', 'b.spec.ts'])?.filters).toEqual(['b.spec.ts']);
-    expect(parseTestCommand([...BIN, 'test', '--project', 'a', '--', 'b.spec.ts'])?.filters).toEqual(['b.spec.ts']);
+    expect(parseTestCommand([...BIN, 'test', '--project', 'a', '--', 'b.spec.ts'], '1.57.0')?.filters).toEqual(['b.spec.ts']);
   });
 
-  it('treats everything after -- as filters', () => {
-    expect(parseTestCommand([...BIN, 'test', '--', '--weird-file.spec.ts'])?.filters).toEqual(['--weird-file.spec.ts']);
+  it('treats everything after -- as filters before Playwright 1.61, and as nothing from 1.61', () => {
+    expect(parseTestCommand([...BIN, 'test', '--', '--weird-file.spec.ts'], '1.60.0')?.filters).toEqual(['--weird-file.spec.ts']);
+    for (const version of ['1.61.0', '1.66.0', undefined]) {
+      const command = parseTestCommand([...BIN, 'test', 'a.spec.ts', '--', 'b.spec.ts', '--grep', 'x'], version);
+      expect(command?.filters, version).toEqual(['a.spec.ts']);
+      expect(command?.values.size, version).toBe(0);
+    }
   });
 });
 
@@ -207,6 +258,18 @@ describe('detectScopeReasons', () => {
     expect(detectScopeReasons(input(['test', '--project', '*'], { ...base, runProjects: ALL }))).toEqual([]);
     // Without --project, missing projects (e.g. pruned by grep) are not a project filter.
     expect(detectScopeReasons(input(['test'], { ...base, runProjects: ['chromium'] }))).toEqual([]);
+  });
+
+  it('makes a run with an option Loupe does not know partial, without a file filter', () => {
+    expect(detectScopeReasons(input(['test', '--some-future-option', 'value']))).toEqual(['unknown-option']);
+    expect(detectScopeReasons(input(['test', '--some-future-option', 'value', 'a.spec.ts']))).toEqual(['file-filter', 'unknown-option']);
+  });
+
+  it('reads the command line as the Playwright version of the run does', () => {
+    expect(detectScopeReasons(input(['test', '-gv', '@flaky'], { version: '1.52.0' }))).toEqual(['grep']);
+    expect(detectScopeReasons(input(['test', '-gv', '@flaky'], { version: '1.54.0' }))).toEqual(['file-filter', 'grep']);
+    expect(detectScopeReasons(input(['test', '--', 'a.spec.ts'], { version: '1.57.0' }))).toEqual(['file-filter']);
+    expect(detectScopeReasons(input(['test', '--', 'a.spec.ts'], { version: '1.61.0' }))).toEqual([]);
   });
 
   it('detects --last-failed, --only-changed and test lists', () => {
