@@ -9,11 +9,13 @@
 # The copy holds every tracked and untracked (not ignored) file, uncommitted
 # changes included, so a part can be checked before it is committed. The
 # folder must be outside any git repository, and absent, empty or an earlier
-# copy (which is replaced); by default it is a new temporary folder. It gets a
+# copy (which is replaced: the marker `.ci-order` and its own throwaway
+# repository); by default it is a new temporary folder. It gets a
 # throwaway git repository with one commit, as a CI checkout has one
 # (test/history.integration.test.ts reads HEAD). Then: npm ci, typecheck,
 # build, npm test, the fixture suite, and the history and leak canary tests
-# again under simulated GitHub Actions variables.
+# again under simulated GitHub Actions variables. With CI_ORDER_COPY_ONLY=1
+# it stops once the copy is made.
 #
 # Never runs anything in the repository itself. Needs GNU coreutils (Linux)
 # and Chromium installed (npx playwright install chromium), as in CI.
@@ -29,8 +31,17 @@ case "$REPO/" in
   "$DEST/"*) echo "ci-order: refusing: $DEST contains the repository" >&2; exit 1 ;;
 esac
 
-# Before anything is removed: the copy must be outside every git repository...
+# An earlier copy: the marker, and at its root the throwaway repository made below, with its one commit.
+earlier_copy() {
+  [ -e "$1/.ci-order" ] &&
+    [ "$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" = "$1" ] &&
+    [ "$(git -C "$1" -c log.showSignature=false log --format=%s 2>/dev/null)" = "ci-order copy" ]
+}
+
+# Before anything is removed: the copy must be outside every git repository. An earlier copy is a repository
+# itself: its parent is checked instead.
 ancestor="$DEST"
+if earlier_copy "$DEST"; then ancestor="$(dirname "$DEST")"; fi
 while [ ! -d "$ancestor" ]; do ancestor="$(dirname "$ancestor")"; done
 if git -C "$ancestor" rev-parse --show-toplevel >/dev/null 2>&1; then
   echo "ci-order: refusing: $DEST is inside a git repository ($(git -C "$ancestor" rev-parse --show-toplevel))" >&2
@@ -52,8 +63,12 @@ cd "$DEST"
 test ! -e node_modules && test ! -e dist
 git init -q
 git add -A
-git -c user.name=ci-order -c user.email=ci-order@localhost commit -q -m "ci-order copy"
+# Nothing from the user's git config: identity on the command, no signing, no hooks.
+git -c user.name=ci-order -c user.email=ci-order@localhost -c commit.gpgsign=false -c core.hooksPath=/dev/null \
+  commit -q -m "ci-order copy"
 test "$(git rev-parse --show-toplevel)" = "$DEST"
+# CI_ORDER_COPY_ONLY=1: stop here, the copy made (test/ci-order.test.ts checks the folder guards this way).
+if [ "${CI_ORDER_COPY_ONLY:-}" = 1 ]; then echo "== ci-order: copy only"; exit 0; fi
 
 start=$(date +%s)
 echo "== npm ci"
