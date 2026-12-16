@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   detectScopeReasons,
+  optionKind,
   parseScopeOverride,
   parseTestCommand,
   resolveScope,
@@ -49,14 +50,47 @@ describe('parseTestCommand', () => {
     expect(command?.options).toEqual(new Set(['--grep', '-g', '--reporter']));
   });
 
-  it('treats unknown options as flags', () => {
+  it('treats flags, and unknown options, as taking no value', () => {
     expect(parseTestCommand([...BIN, 'test', '--headed', 'a.spec.ts'])?.filters).toEqual(['a.spec.ts']);
+    expect(parseTestCommand([...BIN, 'test', '-x', 'a.spec.ts'])?.filters).toEqual(['a.spec.ts']);
+    // An option Loupe does not know: its value, if it has one, is taken as a filter.
+    expect(parseTestCommand([...BIN, 'test', '--some-future-option', 'a.spec.ts'])?.filters).toEqual(['a.spec.ts']);
   });
 
-  it('gives optional values to --only-changed and --update-snapshots like commander does', () => {
+  it.each([
+    ['--add-reporter', 'dot'],
+    ['--last-failed-file', 'results/.last-run.json'],
+    ['--run-agents', 'missing'],
+    ['-G', '@slow'],
+  ])('skips the value of %s (1.60 to 1.63)', (option, value) => {
+    const command = parseTestCommand([...BIN, 'test', option, value, 'a.spec.ts']);
+    expect(command?.filters).toEqual(['a.spec.ts']);
+    expect(command?.options).toEqual(new Set([option]));
+  });
+
+  it('gives optional values to --only-changed, --shuffle and --update-snapshots like commander does', () => {
     expect(parseTestCommand([...BIN, 'test', '--only-changed', 'main'])?.filters).toEqual([]);
     expect(parseTestCommand([...BIN, 'test', '--only-changed', '--headed', 'a.spec.ts'])?.filters).toEqual(['a.spec.ts']);
     expect(parseTestCommand([...BIN, 'test', '-u', 'all'])?.filters).toEqual([]);
+    // `--shuffle nomatch` runs every test, with the seed `nomatch`.
+    expect(parseTestCommand([...BIN, 'test', '--shuffle', 'nomatch'])?.filters).toEqual([]);
+    expect(parseTestCommand([...BIN, 'test', '--shuffle', '--headed', 'a.spec.ts'])?.filters).toEqual(['a.spec.ts']);
+  });
+
+  it('gives --debug its mode only when the next token is one, as on every version', () => {
+    expect(parseTestCommand([...BIN, 'test', '--debug', 'cli', 'a.spec.ts'])?.filters).toEqual(['a.spec.ts']);
+    expect(parseTestCommand([...BIN, 'test', '--debug', 'inspector'])?.filters).toEqual([]);
+    // A flag before 1.60; from 1.60 commander rejects a token that is not a mode.
+    expect(parseTestCommand([...BIN, 'test', '--debug', 'a.spec.ts'])?.filters).toEqual(['a.spec.ts']);
+  });
+
+  it('knows how each option is parsed', () => {
+    expect(optionKind('--add-reporter')).toBe('value');
+    expect(optionKind('--project')).toBe('variadic');
+    expect(optionKind('--shuffle')).toBe('optional');
+    expect(optionKind('--debug')).toBe('choice');
+    expect(optionKind('-x')).toBe('flag');
+    expect(optionKind('--some-future-option')).toBeNull();
   });
 
   it('gives --project every following value like commander does', () => {
@@ -86,6 +120,12 @@ describe('detectScopeReasons', () => {
   it('detects CLI grep and grep-invert', () => {
     expect(detectScopeReasons(input(['test', '-g', '@smoke']))).toEqual(['grep']);
     expect(detectScopeReasons(input(['test', '--grep-invert', '@slow']))).toEqual(['grep']);
+    expect(detectScopeReasons(input(['test', '-G', '@slow']))).toEqual(['grep']);
+    expect(detectScopeReasons(input(['test', '-G@slow']))).toEqual(['grep']);
+  });
+
+  it('keeps a run full when only options that select nothing take values', () => {
+    expect(detectScopeReasons(input(['test', '--add-reporter', 'dot', '--last-failed-file', 'a.json', '--run-agents', 'none', '--shuffle', '42', '--debug', 'cli']))).toEqual([]);
   });
 
   it('detects a grep from the config file', () => {

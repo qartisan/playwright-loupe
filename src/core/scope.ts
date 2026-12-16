@@ -2,7 +2,7 @@ import type { RunScope } from '../schema/v1.js';
 
 /**
  * Best-effort detection of partial runs. What a reporter can see (checked
- * against Playwright 1.52–1.64):
+ * against Playwright 1.52–1.66):
  *
  * - CLI `--grep`, file filters, `--last-failed`, `--only-changed` and
  *   `--test-list` never reach the resolved config: the only trace is the
@@ -35,29 +35,41 @@ export const SCOPE_REASONS = [
 ] as const;
 export type ScopeReason = (typeof SCOPE_REASONS)[number];
 
-/** `playwright test` options that take a value (the next token, or `--opt=value`). */
+/*
+ * Every `playwright test` option from Playwright 1.52 on, as commander parses
+ * it. Options are never removed from the lists, so an older Playwright's are
+ * still recognised. `test/scope-options.integration.test.ts` reads
+ * `playwright test --help` of the installed Playwright and fails when it lists
+ * an option missing here, or one parsed differently: the "Playwright latest"
+ * CI job and the weekly run catch a new option. An option missing here is
+ * taken as a flag, and a value after it as a file filter (a false `partial`).
+ */
+
+/** Options that take a value: the next token, `--opt=value`, or attached to a short one (`-gsmoke`). */
 const VALUE_OPTIONS = new Set([
+  '--add-reporter', // 1.63
+  '--browser',
   '-c', '--config',
   '-g', '--grep',
-  '--grep-invert',
-  '--project',
-  '-j', '--workers',
-  '--reporter',
-  '--retries',
-  '--timeout',
+  '-G', '--grep-invert', // --grep-invert 1.54, -G 1.61
   '--global-timeout',
+  '-j', '--workers',
+  '--last-failed-file', // 1.61
   '--max-failures',
   '--output',
+  '--project',
   '--repeat-each',
+  '--reporter',
+  '--retries',
+  '--run-agents', // 1.60
   '--shard',
+  '--test-list', '--test-list-invert',
+  '--timeout',
   '--trace',
   '--tsconfig',
-  '--update-source-method',
-  '--browser',
-  '--test-list',
-  '--test-list-invert',
   '--ui-host',
   '--ui-port',
+  '--update-source-method',
 ]);
 
 /**
@@ -66,8 +78,59 @@ const VALUE_OPTIONS = new Set([
  */
 const VARIADIC_OPTIONS = new Set(['--project']);
 
-/** Options with an optional value: like commander, they take the next token unless it starts with '-'. */
-const OPTIONAL_VALUE_OPTIONS = new Set(['--only-changed', '-u', '--update-snapshots']);
+/**
+ * Options with an optional value (`[ref]`): like commander, they take the next
+ * token unless it starts with '-'. `--shuffle nomatch` runs every test with
+ * the seed `nomatch`: it is no file filter.
+ */
+const OPTIONAL_VALUE_OPTIONS = new Set([
+  '--only-changed',
+  '--shuffle', // 1.64
+  '-u', '--update-snapshots',
+]);
+
+/**
+ * Optional values restricted to choices: the next token is taken only when it
+ * is one of them. `--debug` was a flag before 1.60 (`--debug login.spec.ts`
+ * filters); from 1.60 it is `--debug [mode]`, and commander rejects any other
+ * token, so the next token is the mode exactly when it is a choice, on every
+ * version.
+ */
+const CHOICE_VALUE_OPTIONS = new Map<string, readonly string[]>([['--debug', ['inspector', 'cli']]]);
+
+/** Options without a value. */
+const FLAG_OPTIONS = new Set([
+  '--fail-on-flaky-tests',
+  '--forbid-only',
+  '--fully-parallel',
+  '--headed',
+  '-h', '--help',
+  '--ignore-snapshots',
+  '--last-failed',
+  '--list',
+  '--no-deps',
+  '--pass-with-no-tests',
+  '--quiet',
+  '--ui',
+  '-x',
+]);
+
+/** How `playwright test` parses an option; null when Loupe does not know it (then taken as a flag). */
+export type OptionKind = 'flag' | 'value' | 'variadic' | 'optional' | 'choice';
+
+/** The values a `choice` option takes; undefined for other options. */
+export function optionChoices(name: string): readonly string[] | undefined {
+  return CHOICE_VALUE_OPTIONS.get(name);
+}
+
+export function optionKind(name: string): OptionKind | null {
+  if (VARIADIC_OPTIONS.has(name)) return 'variadic';
+  if (VALUE_OPTIONS.has(name)) return 'value';
+  if (OPTIONAL_VALUE_OPTIONS.has(name)) return 'optional';
+  if (CHOICE_VALUE_OPTIONS.has(name)) return 'choice';
+  if (FLAG_OPTIONS.has(name)) return 'flag';
+  return null;
+}
 
 export interface TestCommand {
   /** Positional arguments: file / line filters. */
@@ -106,10 +169,23 @@ export function parseTestCommand(argv: readonly string[]): TestCommand | null {
     }
     command.options.add(name);
     if (name !== arg) continue;
-    if (VARIADIC_OPTIONS.has(name)) {
-      while (args[i + 1] !== undefined && !isOptionLike(args[i + 1] as string)) i++;
-    } else if (VALUE_OPTIONS.has(name)) i++;
-    else if (OPTIONAL_VALUE_OPTIONS.has(name) && args[i + 1] !== undefined && !isOptionLike(args[i + 1] as string)) i++;
+    const next = args[i + 1];
+    switch (optionKind(name)) {
+      case 'variadic':
+        while (args[i + 1] !== undefined && !isOptionLike(args[i + 1] as string)) i++;
+        break;
+      case 'value':
+        i++;
+        break;
+      case 'optional':
+        if (next !== undefined && !isOptionLike(next)) i++;
+        break;
+      case 'choice':
+        if (next !== undefined && CHOICE_VALUE_OPTIONS.get(name)?.includes(next)) i++;
+        break;
+      default:
+        break;
+    }
   }
   return command;
 }
@@ -186,7 +262,7 @@ export function detectScopeReasons(input: ScopeInput): ScopeReason[] {
   const has = (...names: string[]): boolean => names.some((name) => command?.options.has(name));
 
   if (command && command.filters.length > 0) reasons.add('file-filter');
-  if (input.configGrep || has('-g', '--grep', '--grep-invert')) reasons.add('grep');
+  if (input.configGrep || has('-g', '--grep', '-G', '--grep-invert')) reasons.add('grep');
   if (hasProjectFilter(input, command)) reasons.add('project-filter');
   if (has('--last-failed')) reasons.add('last-failed');
   if (has('--only-changed')) reasons.add('only-changed');
