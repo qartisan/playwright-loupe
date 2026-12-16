@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -9,7 +9,7 @@ import { CI_PROVIDERS } from '../src/core/metadata.js';
 import { isBelow } from '../src/core/support.js';
 import { ATTEMPT_CODES, OUTCOME_CODES, type HistoryRunFile } from '../src/schema/history-v1.js';
 import type { LoupeReport } from '../src/schema/v1.js';
-import { assertBuilt, playwright, readReport } from './helpers/fixtures.js';
+import { REPORT_WRITTEN, assertBuilt, playwright, readCapture, readReport } from './helpers/fixtures.js';
 
 /**
  * Playwright 1.66 retry rules (`retries` as a list of `{ count, condition }`)
@@ -71,8 +71,6 @@ describe.runIf(RULES)(`Playwright 1.66 retry rules and strategies${RULES ? '' : 
     for (const strategy of STRATEGIES) {
       const dir = path.join(workDir, strategy);
       const [output, history, capture] = ['report', 'history', 'loupe-output.txt'].map((name) => path.join(dir, name)) as [string, string, string];
-      // The capture's folder exists from the start: what Loupe prints in onBegin would be lost otherwise.
-      mkdirSync(dir);
       const result = playwright(['test', '--config', CONFIG, '--output', path.join(dir, 'results')], {
         ...LOCAL,
         LOUPE_HISTORY: 'on',
@@ -81,6 +79,8 @@ describe.runIf(RULES)(`Playwright 1.66 retry rules and strategies${RULES ? '' : 
         LOUPE_FIXTURE_STRATEGY: strategy,
         LOUPE_FIXTURE_CAPTURE: capture,
       });
+      // loupe-capture.ts makes the folder: no run creates it before. Read first, as its failure explains the others.
+      const loupeOutput = readCapture(capture, result.output);
       // Its failures are intentional.
       expect(result.status, result.output).toBe(1);
       const report = readReport(output, result.output);
@@ -88,7 +88,7 @@ describe.runIf(RULES)(`Playwright 1.66 retry rules and strategies${RULES ? '' : 
       runs[strategy] = {
         report,
         runFile: JSON.parse(text(runFile as string)) as HistoryRunFile,
-        written: [...filesUnder(output), ...filesUnder(history), capture].map((file) => [path.relative(dir, file), text(file)]),
+        written: [...[...filesUnder(output), ...filesUnder(history)].map((file): [string, string] => [path.relative(dir, file), text(file)]), ['loupe-output.txt', loupeOutput]],
       };
     }
   }, 120_000);
@@ -104,7 +104,8 @@ describe.runIf(RULES)(`Playwright 1.66 retry rules and strategies${RULES ? '' : 
       for (const place of ['report/report.json', 'report/index.html', 'history/runs/']) {
         expect(written.some(([name, content]) => name.startsWith(place) && content.includes('RULEMATCH')), place).toBe(true);
       }
-      expect(written.find(([name]) => name === 'loupe-output.txt')?.[1]).toContain('Loupe report written to');
+      // Positive control of the capture: Loupe's end message.
+      expect(written.find(([name]) => name === 'loupe-output.txt')?.[1]).toContain(REPORT_WRITTEN);
       for (const [name, content] of written) {
         for (const token of Object.values(TOKENS)) expect(content.includes(token), `${token} in ${strategy}/${name}`).toBe(false);
       }

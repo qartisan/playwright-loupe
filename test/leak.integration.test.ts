@@ -11,7 +11,7 @@ import { REDACTED } from '../src/shared/redaction.js';
 import { MIN_PLAYWRIGHT_TRACE_VIEWER, isBelow } from '../src/core/support.js';
 import { OUTPUT_LIMIT } from '../src/core/output.js';
 import { GENERIC_HOMES, createPathRewriter } from '../src/core/paths.js';
-import { assertBuilt, playwright, readReport } from './helpers/fixtures.js';
+import { REPORT_WRITTEN, assertBuilt, playwright, readCapture, readReport } from './helpers/fixtures.js';
 import { readRunFile } from './helpers/history.js';
 
 /**
@@ -350,8 +350,9 @@ describe('the leak canary with notes', () => {
       LOUPE_FIXTURE_CAPTURE: path.join(workDir, `loupe-output-${name}.txt`),
       ...env,
     });
+    // The capture first: its failure explains a missing report.
+    written[name] = readCapture(path.join(workDir, `loupe-output-${name}.txt`), `Exit code ${result.status}.\n${result.output}`);
     readReport(folder, `Exit code ${result.status}.\n${result.output}`);
-    written[name] = readFileSync(path.join(workDir, `loupe-output-${name}.txt`), 'utf8');
     return { folder, output: result.output };
   };
   const block = (folder: string): string => /<script id="loupe-history" type="application\/json">(.*?)<\/script>/s.exec(readFileSync(path.join(folder, 'index.html'), 'utf8'))?.[1] ?? '';
@@ -465,6 +466,8 @@ describe('the leak canary with notes', () => {
 
   it('what Loupe writes holds none of them, in any run: every line, the warning of the first two runs absent', () => {
     expect(Object.keys(written)).toEqual(['first', 'second', 'invalid']);
+    // Positive control: each capture holds Loupe's end message, so the capture worked in that run.
+    for (const [name, capture] of Object.entries(written)) expect(capture, name).toContain(`\n${REPORT_WRITTEN}`);
     for (const [name, capture] of Object.entries(written)) expect(leaks(capture), name).toEqual([]);
     expect(`${written['first']}${written['second']}`).not.toContain('Loupe: history');
   });

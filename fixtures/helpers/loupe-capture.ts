@@ -1,4 +1,6 @@
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { CAPTURE_START } from './capture-marker.js';
 import type { LoupeReporterOptions } from '../../src/config/index.js';
 import type LoupeReporterType from '../../src/index.js';
 
@@ -11,11 +13,47 @@ const LoupeReporter = ((await import(built)) as { default: typeof LoupeReporterT
 // lines print the canary's test titles in clear) never reaches the file, so the test searches all of Loupe's
 // output, every line of a multi-line message included. Without the variable, it is Loupe's reporter unchanged.
 
+// It never loses that output silently: the file and its folder are made when the reporter is constructed, with
+// the start marker of capture-marker.ts as first line, and a failure there stops the run. A write that fails later is reported on stderr at once and thrown at the end of
+// the run (console.* would drop the error), and the tests read the file with test/helpers/fixtures.ts
+// `readCapture`, which fails when it is missing or a write failed.
+
 const file = process.env['LOUPE_FIXTURE_CAPTURE'];
+/** Prefix of every message of this helper, which `readCapture` looks for in the run's output. */
+const PREFIX = 'loupe-capture:';
+const stderr = process.stderr.write.bind(process.stderr);
+/** The first write that failed; nothing more is recorded after it. */
+let failure: Error | null = null;
+
+const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 const record = (text: string): void => {
-  if (file) appendFileSync(file, text);
+  if (!file || failure) return;
+  try {
+    appendFileSync(file, text);
+  } catch (error) {
+    failure = new Error(`${PREFIX} cannot write LOUPE_FIXTURE_CAPTURE (${file}): ${reason(error)}`);
+    stderr(`${failure.message}\n`);
+  }
 };
+
+/** Makes the capture file and its folder, with the start marker, before Loupe writes anything: an error stops the run. */
+function create(): void {
+  if (!file) return;
+  try {
+    mkdirSync(path.dirname(file), { recursive: true });
+    appendFileSync(file, CAPTURE_START);
+  } catch (error) {
+    throw new Error(`${PREFIX} cannot create LOUPE_FIXTURE_CAPTURE (${file}): ${reason(error)}`);
+  }
+}
+
+/** The end of the run fails when a write failed, after Loupe's own onEnd. */
+async function checked(result: unknown): Promise<unknown> {
+  const value = await result;
+  if (failure) throw failure;
+  return value;
+}
 const show = (args: unknown[]): string => `${args.map((arg) => (typeof arg === 'string' ? arg : arg instanceof Error ? (arg.stack ?? arg.message) : String(arg))).join(' ')}\n`;
 
 /**
@@ -54,12 +92,17 @@ function captured<T>(run: () => T): T {
 
 export default class CapturedLoupe {
   constructor(options: LoupeReporterOptions) {
+    create();
     const inner = captured(() => new LoupeReporter(options));
     // Every hook Loupe has, called on Loupe itself, its writes captured.
     return new Proxy(inner, {
       get(target, key) {
         const value: unknown = Reflect.get(target, key);
-        return typeof value === 'function' ? (...args: unknown[]) => captured(() => (value as (...args: unknown[]) => unknown).apply(target, args)) : value;
+        if (typeof value !== 'function') return value;
+        return (...args: unknown[]) => {
+          const result = captured(() => (value as (...args: unknown[]) => unknown).apply(target, args));
+          return key === 'onEnd' ? checked(result) : result;
+        };
       },
     });
   }
