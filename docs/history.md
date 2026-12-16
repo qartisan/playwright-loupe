@@ -203,6 +203,8 @@ Both of the first two are needed. A test that passed 15 times then failed 5 time
 
 **No retries.** When no run of the window, nor the current run, had retries for the test's project, the detail says "No retries in this stream: only instability across runs can show." A stream without retries cannot show a test passing on retry, so it would otherwise look more stable than it is. A run without the test's project counts as a run without retries.
 
+A project's retries in a run are the largest of its own retries and those of its tests, so retries set in a describe block (`test.describe.configure({ retries })`) count, and so does the largest count of Playwright 1.66 retry rules. Run files hold that value, read at the start of the run. For the current run, the report's `projects[].retries` is Playwright's `FullProject.retries`, which does not see describe blocks: a test of the project retried in this run counts as well. So a project whose only retries are in describe blocks, with no test retried in the first run of a stream, shows the line in that run only.
+
 **Other streams.** The latest result of the test in each other stream, with its date and status: "staging, CI", then the date, then "failed". A stream is an environment and an origin by default ([Streams](#streams)), so the same environment run from the IDE is another stream. "No result" means the test is not in that stream's latest run; only the latest run of each other stream is embedded ([Limits](#what-the-report-embeds)).
 
 ### Run-level notes

@@ -74,7 +74,7 @@ node -e "const f=require('fs'),z=require('zlib');console.log(JSON.stringify(JSON
 | `ciProvider` | `string \| null` | As the report's `run.environment.ciProvider`. |
 | `git` | `{ commit: string \| null, branch: string \| null }` | As the report's `run.git`, without the remote. |
 | `stats` | `{ total, passed, failed, flaky, skipped }` | As the report's `run.stats`. |
-| `projects` | `{ name: string, retries: number }[]` | |
+| `projects` | `{ name: string, retries: number }[]` | The projects of the report. `retries` is the largest of the report's `projects[].retries` (Playwright's `FullProject.retries`) and the `retries` of the project's tests at the start of the run, so retries set in a describe block (`test.describe.configure({ retries })`) count: it says whether a pass on retry was possible. With Playwright 1.66 retry rules, it is the largest count of the rules that apply; their conditions are never recorded. |
 | `errors` | `HistoryError[]` | Errors outside tests (`run.errors`). |
 
 ## HistoryError

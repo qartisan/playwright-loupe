@@ -347,6 +347,15 @@ describe('the run file', () => {
     const history = { ...HISTORY, stream: { key: ['environment', 'origin', 'branch'] as ResolvedHistory['stream']['key'] } };
     expect((buildRunFile(report(tests), context({ history })) as HistoryRunFile).run.stream).toEqual({ environment: 'staging', origin: 'local', branch: 'main' });
   });
+
+  it("records the larger of the report's retries and those read at the start of the run (describe blocks)", () => {
+    const retries = (projectRetries?: Map<string, number>) => (buildRunFile(report(tests), context({ projectRetries })) as HistoryRunFile).run.projects;
+    expect(retries(new Map([['web', 3]]))).toEqual([{ name: 'web', retries: 3 }]);
+    // Never below the report's value, and the report's value for a project read nowhere.
+    expect(retries(new Map([['web', 0]]))).toEqual([{ name: 'web', retries: 1 }]);
+    expect(retries(new Map([['other', 5]]))).toEqual([{ name: 'web', retries: 1 }]);
+    expect(retries()).toEqual([{ name: 'web', retries: 1 }]);
+  });
 });
 
 describe('LOUPE_EXCLUDE', () => {

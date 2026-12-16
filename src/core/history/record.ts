@@ -39,6 +39,11 @@ export interface RecordContext {
    * the same run writes: outside CI and merges it is random. Computed when absent.
    */
   runId?: string | undefined;
+  /**
+   * The retries of each project, read in `onBegin` (`effectiveRetries`): they count the retries set in describe
+   * blocks, which the report's `projects[].retries` does not. A project missing here keeps the report's value.
+   */
+  projectRetries?: ReadonlyMap<string, number> | undefined;
 }
 
 /**
@@ -129,6 +134,7 @@ export function buildRunFile(report: LoupeReport, context: RecordContext): Histo
     stream,
     merged: context.merged,
     excluded: recordedExclusion(context),
+    projectRetries: context.projectRetries,
   });
 }
 

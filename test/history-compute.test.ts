@@ -42,6 +42,8 @@ interface Setup {
   outcomes: Outcome[];
   past: PastRun[];
   current?: { scope?: 'full' | 'partial'; excluded?: string | null; origin?: HistoryRun['origin']; retries?: number; stats?: Partial<LoupeReport['run']['stats']> };
+  /** The number of attempts of each current test; 1 when not given. */
+  attempts?: number[];
   include?: EmbeddedHistory['include'];
   skipped?: number;
   /** What loupe.notes.json says, by run id: `r0`, `r1`, … for the past runs, `current` for the current run. */
@@ -49,7 +51,7 @@ interface Setup {
 }
 
 /** The block the core would embed for these runs, and the report it goes with. */
-function history({ outcomes, past, current = {}, include = 'full', skipped = 0, notes }: Setup): { block: EmbeddedHistory; report: CurrentReport } {
+function history({ outcomes, past, current = {}, include = 'full', skipped = 0, notes, attempts = [] }: Setup): { block: EmbeddedHistory; report: CurrentReport } {
   const ids = outcomes.map((_, index) => `t${index}`);
   const files = past.map(({ codes, run = {}, signatureVersion }, column) => {
     const tests = ids.map((id, index) => row(id, codes[index] ?? '-', column)).filter((test): test is HistoryTest => test !== null);
@@ -60,7 +62,7 @@ function history({ outcomes, past, current = {}, include = 'full', skipped = 0, 
   const report = {
     run: { scope: current.scope ?? 'full', startedAt: '2026-11-30T10:00:00.000Z', stats },
     projects: [{ name: 'p', retries: current.retries ?? 0 }],
-    tests: outcomes.map((outcome, index) => ({ id: ids[index], repeatEachIndex: 0, outcome, project: 'p' })),
+    tests: outcomes.map((outcome, index) => ({ id: ids[index], repeatEachIndex: 0, outcome, project: 'p', attempts: Array.from({ length: attempts[index] ?? 1 }, () => ({})) })),
   };
   const block = deriveEmbedded(report as unknown as LoupeReport, { runs: [...files].reverse(), others: [], skipped }, {
     include,
@@ -291,6 +293,13 @@ describe('no retries (Step 0 decision 6)', () => {
   it('not when one run of the window, or the current run, had retries', () => {
     expect(analyze({ outcomes: ['passed'], past: [{ codes: 'P', run: projects(2) }, { codes: 'P', run: projects(0) }] }).tests[0]?.noRetries).toBe(false);
     expect(analyze({ outcomes: ['passed'], past: [{ codes: 'P', run: projects(0) }], current: { retries: 1 } }).tests[0]?.noRetries).toBe(false);
+  });
+
+  it('not when a test of the project was retried in the current run, its retries set in a describe block', () => {
+    // projects[].retries is 0 (FullProject.retries does not see describe blocks), but the second test has 2 attempts.
+    const analysis = analyze({ outcomes: ['passed', 'flaky'], past: [{ codes: 'PP', run: projects(0) }], attempts: [1, 2] });
+    expect(analysis.tests.map((test) => test.noRetries)).toEqual([false, false]);
+    expect(analyze({ outcomes: ['passed', 'passed'], past: [{ codes: 'PP', run: projects(0) }], attempts: [1, 1] }).tests.map((test) => test.noRetries)).toEqual([true, true]);
   });
 });
 

@@ -72,12 +72,15 @@ export interface RunMeta {
   stream: HistoryRun['stream'];
   merged: boolean;
   excluded: HistoryRun['excluded'];
+  /** Effective retries of each project (`effectiveRetries`); the report's value when absent or smaller. */
+  projectRetries?: ReadonlyMap<string, number> | undefined;
 }
 
 /**
  * The run file of a report. Everything comes from the final report, so the
  * text is already redacted and its paths rewritten; only `meta.excluded` is
- * not, and the caller masks it.
+ * not, and the caller masks it. The projects' retries also take
+ * `meta.projectRetries`, read at the start of the run.
  */
 export function encodeRun(report: LoupeReport, meta: RunMeta): HistoryRunFile {
   const { run } = report;
@@ -102,7 +105,7 @@ export function encodeRun(report: LoupeReport, meta: RunMeta): HistoryRunFile {
       ciProvider: run.environment.ciProvider,
       git: { commit: run.git.commit, branch: run.git.branch },
       stats: { ...run.stats },
-      projects: report.projects.map((project) => ({ name: project.name, retries: project.retries })),
+      projects: report.projects.map((project) => ({ name: project.name, retries: Math.max(project.retries, meta.projectRetries?.get(project.name) ?? 0) })),
       errors: run.errors.map((error): HistoryError => {
         const x = extract(error.message);
         return { sig: error.signature, cat: error.category, x, at: at(error.location), ...(x === error.message ? {} : { xc: true as const }) };

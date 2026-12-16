@@ -9,7 +9,7 @@ import { deriveEmbedded, deriveWithinBudget } from '../../src/core/history/embed
 import { extract } from '../../src/core/history/runFile.js';
 import type { EmbeddedHistory, HistoryRun, HistoryRunFile, HistoryTest, RunNotes } from '../../src/schema/history-v1.js';
 import type { NotesFileStatus } from '../../src/schema/notes-v1.js';
-import type { LoupeReport, TestCase } from '../../src/schema/v1.js';
+import type { LoupeReport, Stats, TestCase } from '../../src/schema/v1.js';
 import { makeRunFile } from './history.js';
 import { random, repeatedReport, simulateWindow } from './history-sim.js';
 
@@ -209,10 +209,23 @@ export function historyScenario(name: HistoryScenario, sample: LoupeReport): { r
     case 'broken':
       runs = stream(failingAs((run) => (run >= RUNS - 5 ? 'F' : 'P')));
       break;
-    case 'no-retries':
-      report = { ...report, projects: report.projects.map((project) => ({ ...project, retries: 0 })) };
+    case 'no-retries': {
+      // No retries anywhere, and no test retried now (a retried test counts as retries): each test keeps its last
+      // attempt, a flaky one passes.
+      const tests = report.tests.map((test) => {
+        const last = test.attempts.at(-1);
+        return last && test.attempts.length > 1 ? { ...test, outcome: test.outcome === 'flaky' ? ('passed' as const) : test.outcome, attempts: [{ ...last, index: 0 }] } : test;
+      });
+      const passing = (stats: Stats): Stats => ({ ...stats, passed: stats.passed + stats.flaky, flaky: 0 });
+      report = {
+        ...report,
+        run: { ...report.run, stats: passing(report.run.stats) },
+        projects: report.projects.map((project) => ({ ...project, retries: 0, stats: passing(project.stats) })),
+        tests,
+      };
       runs = stream(normal, { run: (run) => ({ ...mixedRuns(run), projects: report.projects.map((project) => ({ name: project.name, retries: 0 })) }) });
       break;
+    }
     case 'several-streams':
       runs = stream(normal);
       others = [

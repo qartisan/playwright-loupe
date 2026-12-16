@@ -14,6 +14,7 @@ import { deriveWithinBudget } from './history/embed.js';
 import { notesByRun, notesPath, readNotes, type NotesRead } from './history/notes.js';
 import { createReplay, readHistory, windowOfStream, type HistoryRead } from './history/read.js';
 import { maskedExcludeReason, recordRun, reportIdentity, runIdentity, skipReason, type RecordContext } from './history/record.js';
+import { effectiveRetries } from './history/retries.js';
 import { LOCAL_GIT_TIMEOUT_MS, readLocalGit, type LocalGit } from './git.js';
 import { injectData, injectHistory, injectSettings, type RendererSettings } from './inject.js';
 import { detectGit } from './metadata.js';
@@ -54,6 +55,8 @@ export class LoupeReporter implements Reporter {
   private historyRead: Promise<HistoryRead> | null = null;
   /** loupe.notes.json, read in onBegin with the window, awaited in onEnd; null when history is off or nothing runs. Never rejects. */
   private notesRead: Promise<NotesRead> | null = null;
+  /** The retries of each project, read in onBegin for history (`effectiveRetries`). */
+  private projectRetries: ReadonlyMap<string, number> | undefined;
   /** The Playwright version warning is written once per reporter, even if `onBegin` runs again. */
   private versionChecked = false;
 
@@ -79,6 +82,12 @@ export class LoupeReporter implements Reporter {
     this.config = config;
     this.suite = suite;
     this.runId = randomUUID();
+    // Now: with Playwright 1.66 retry rules, a test's retries change after each failed attempt.
+    try {
+      this.projectRetries = effectiveRetries(suite);
+    } catch {
+      this.projectRetries = undefined;
+    }
     // Below the supported floor, one line on stderr; the run and the report are unchanged.
     if (!this.versionChecked) {
       this.versionChecked = true;
@@ -123,6 +132,7 @@ export class LoupeReporter implements Reporter {
       configArgv: (config as { argv?: string[] }).argv,
       redact: { mode: this.loupeConfig.redact.mode, patterns: this.loupeConfig.redact.patterns, values: this.secretValues },
       home: homedir(),
+      projectRetries: this.projectRetries,
     };
   }
 

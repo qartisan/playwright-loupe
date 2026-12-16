@@ -31,7 +31,7 @@ export type ResultCode = 'P' | 'F' | 'K' | 'S' | '-';
 export type CurrentReport = {
   run: Pick<LoupeReport['run'], 'scope' | 'startedAt' | 'stats'>;
   projects: ReadonlyArray<Pick<LoupeReport['projects'][number], 'name' | 'retries'>>;
-  tests: ReadonlyArray<{ outcome: Outcome; project: string }>;
+  tests: ReadonlyArray<{ outcome: Outcome; project: string; attempts: ReadonlyArray<unknown> }>;
 };
 
 /**
@@ -146,7 +146,7 @@ export interface TestHistory {
   counters: Counters;
   /** Earlier test-level comparable results: the N of "no failure in its last N runs". */
   earlier: number;
-  /** Every run of the window and the current run had 0 retries for the test's project. */
+  /** Every run of the window and the current run had 0 retries for the test's project, and no test of it was retried now. */
   noRetries: boolean;
 }
 
@@ -208,9 +208,12 @@ export function analyzeHistory(history: EmbeddedHistory, report: CurrentReport):
   const currentForTests = countsForTests(history.current, include);
 
   // Projects with retries somewhere in the window or now: their tests have evidence of retries. A project absent from a run gives none.
+  // A run file holds the retries counted at the start of its run, describe blocks included. The current run's
+  // `projects[].retries` (Playwright's `FullProject.retries`) does not see describe blocks: a test retried now counts too.
   const withRetries = new Set<string>();
   for (const run of runs) for (const [name, retries] of run.projects) if (retries > 0) withRetries.add(name);
   for (const project of report.projects) if (project.retries > 0) withRetries.add(project.name);
+  for (const test of report.tests) if (test.attempts.length > 1) withRetries.add(test.project);
 
   const counts = Object.fromEntries(HISTORY_STATES.map((state) => [state, 0])) as Record<HistoryState, number>;
   const tests = report.tests.map((test, index): TestHistory => {
