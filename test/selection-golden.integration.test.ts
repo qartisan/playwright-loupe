@@ -52,6 +52,13 @@ describe('golden selection ids, the same on every OS', () => {
     if (workDir) rmSync(workDir, { recursive: true, force: true });
   });
 
+  it('gets every argument as written: no shell between the test and Playwright, on any OS', () => {
+    // cmd.exe would read |, &, <, >, ^ and %…% itself, and split the command at | or &. A pattern no title matches.
+    const pattern = 'never|&<>^%PATH%"quoted" spaced';
+    const { status, report } = run('characters', ['--grep-invert', pattern]);
+    expect(report.run.selection.grepInvert, `exit ${status}`).toEqual([{ source: pattern, flags: 'gi', from: 'cli' }]);
+  }, 60_000);
+
   it('reads a filter written with / as the file, relative to the config folder', () => {
     const { status, report, ran } = run('slash', ['fixtures/scope/plain.spec.ts']);
     expect({ status, ran }).toEqual({ status: 0, ran: SELECTED });

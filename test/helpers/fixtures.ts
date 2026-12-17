@@ -26,8 +26,24 @@ export function assertBuilt(): void {
   }
 }
 
+/** Playwright's CLI, the one `npx playwright` starts: started with node itself, never through a shell. */
+export const PLAYWRIGHT_CLI = path.join(ROOT, 'node_modules', '@playwright', 'test', 'cli.js');
+
 /**
- * Runs `npx playwright <args>`, from the repository root unless `cwd` is given.
+ * The environment of a Playwright run started by a test: this process's, without `npm_lifecycle_event`, which
+ * `npm test` sets and Loupe would record as the run's npm script; then `env`, which may set it.
+ */
+export function playwrightEnv(env: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const base: NodeJS.ProcessEnv = { ...process.env };
+  delete base['npm_lifecycle_event'];
+  return { ...base, ...env };
+}
+
+/**
+ * Runs `playwright <args>`, from the repository root unless `cwd` is given: Playwright's CLI started by node
+ * itself, with no shell, so every argument reaches Playwright as written on every OS. Through cmd.exe (what a
+ * shell is on Windows), Node joins the arguments unescaped: a `|` or `&` in one splits the command, and the run
+ * never sees the rest. A test that means to go through a shell uses `pasteInShell`.
  *
  * Each run gets its own transform cache, removed afterwards. Vitest runs test
  * files in parallel, so several runs compile the same fixture files at once;
@@ -45,13 +61,9 @@ export function playwright(
 ): { status: number | null; output: string } {
   const cacheDir = mkdtempSync(path.join(tmpdir(), 'loupe-pw-cache-'));
   try {
-    const result = spawnSync('npx', ['playwright', ...args], {
-      cwd,
-      env: { ...process.env, PWTEST_CACHE_DIR: cacheDir, ...env },
-      encoding: 'utf8',
-      shell: process.platform === 'win32',
-    });
-    return { status: result.status, output: `${result.stdout}\n${result.stderr}` };
+    const result = spawnSync(process.execPath, [PLAYWRIGHT_CLI, ...args], { cwd, env: playwrightEnv({ PWTEST_CACHE_DIR: cacheDir, ...env }), encoding: 'utf8' });
+    const failed = result.error ? `\n${result.error.message}` : '';
+    return { status: result.status, output: `${result.stdout}\n${result.stderr}${failed}` };
   } finally {
     rmSync(cacheDir, { recursive: true, force: true });
   }

@@ -112,10 +112,13 @@ describe('the selection of a real Playwright run', () => {
     expect(repeat.id).not.toBe(plain.id);
   }, 120_000);
 
-  it('has no script label under npx, which sets npm_lifecycle_event to npx even inside an npm script', () => {
-    const { selection } = run('script-npx', [PLAIN], { npm_lifecycle_event: 'test:smoke' });
-    expect(selection.script).toBeNull();
-  }, 60_000);
+  it('records the npm script as a label, never in the id; none under npx, which sets npm_lifecycle_event to npx', () => {
+    const plain = run('script-none', [PLAIN]).selection;
+    const script = run('script', [PLAIN], { npm_lifecycle_event: 'test:smoke' }).selection;
+    const npx = run('script-npx', [PLAIN], { npm_lifecycle_event: 'npx' }).selection;
+    expect([plain.script, script.script, npx.script]).toEqual([null, 'test:smoke', null]);
+    expect(script.id).toBe(plain.id);
+  }, 120_000);
 
   it('follows LOUPE_RUN_SCOPE: full is a plain run of the config, partial is never compared', () => {
     const plain = run('scope-plain', []).selection;

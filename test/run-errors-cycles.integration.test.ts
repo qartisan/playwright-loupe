@@ -4,9 +4,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LoupeReport } from '../src/schema/v2.js';
-import { LOAD_ERROR_CONFIG, ROOT, assertBuilt, readReport } from './helpers/fixtures.js';
+import { LOAD_ERROR_CONFIG, PLAYWRIGHT_CLI as CLI, ROOT, assertBuilt, playwrightEnv, readReport } from './helpers/fixtures.js';
 
-const CLI = path.join(ROOT, 'node_modules', '@playwright', 'test', 'cli.js');
 const CYCLES = 3;
 
 /**
@@ -31,7 +30,7 @@ describe('test-server cycles: each report holds only its own run', () => {
     const child = spawn(process.execPath, [CLI, 'test-server', '-c', LOAD_ERROR_CONFIG, '--host', '127.0.0.1'], {
       cwd: ROOT,
       // Its own output folder: the test server has no --output, the config reads it.
-      env: { ...process.env, PWTEST_CACHE_DIR: cacheDir, LOUPE_FIXTURE_OUTPUT: output, LOUPE_FIXTURE_RESULTS: path.join(workDir, 'results') },
+      env: playwrightEnv({ PWTEST_CACHE_DIR: cacheDir, LOUPE_FIXTURE_OUTPUT: output, LOUPE_FIXTURE_RESULTS: path.join(workDir, 'results') }),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let log = '';

@@ -7,10 +7,9 @@ import { runFileName, streamHash } from '../src/core/history/runFile.js';
 import type { EmbeddedHistory, EmbeddedRun, HistoryRunFile } from '../src/schema/history-v1.js';
 import { analyzeHistory, countsForRun } from '../src/shared/history.js';
 import { daysAgo, makeRunFile, putRunFile, readRunFile } from './helpers/history.js';
-import { ROOT, assertBuilt, playwright, readReport } from './helpers/fixtures.js';
+import { PLAYWRIGHT_CLI as CLI, ROOT, assertBuilt, playwright, playwrightEnv, readReport } from './helpers/fixtures.js';
 
 const CONFIG = 'fixtures/history.config.ts';
-const CLI = path.join(ROOT, 'node_modules', '@playwright', 'test', 'cli.js');
 
 /** The CI markers of `detectCi`: they decide the origin and the run id. */
 const CI_MARKERS = ['CI', 'GITHUB_ACTIONS', 'GITLAB_CI', 'TF_BUILD', 'CIRCLECI', 'JENKINS_URL', 'BITBUCKET_BUILD_NUMBER', 'BUILDKITE', 'TRAVIS'];
@@ -182,10 +181,13 @@ describe('history: runs compared by their selection (brief 29)', () => {
     const run = folders('selection');
     // Its own output folder: --last-failed reads the .last-run.json there, which no other test file writes.
     const output = path.join(workDir, 'selection', 'results');
+    let steps = 0;
     const step = (args: string[]) => {
-      const result = playwright(['test', ...args, '--output', output], run.env);
-      const report = readReport(run.report, result.output);
-      const block = embedded(run.report);
+      // A report folder of its own: a run that writes no report fails here, never reads the previous one.
+      const folder = path.join(workDir, 'selection', `report-${steps++}`);
+      const result = playwright(['test', ...args, '--output', output], { ...run.env, LOUPE_FIXTURE_OUTPUT: folder });
+      const report = readReport(folder, result.output);
+      const block = embedded(folder);
       const file = runFiles(run.history).map((name) => readRun(run.history, name)).find((entry) => entry.run.reportRunId === report.run.id);
       if (file === undefined) throw new Error(`no run file for ${args.join(' ')}\n${result.output}`);
       return { report, file, analysis: block === null ? null : analyzeHistory(block, report) };
@@ -201,10 +203,12 @@ describe('history: runs compared by their selection (brief 29)', () => {
 
     // Every run file records its selection, as its report has it.
     for (const { report, file } of [plain, grep, again, lastFailed, plainAgain]) expect(file.run.selection).toEqual(report.run.selection);
-    expect(grep.file.run.selection?.id).not.toBe(plain.file.run.selection?.id);
+    // Every selection in the message: what each run recorded, read in the CI log when the ids do not compare as expected.
+    const selections = JSON.stringify({ plain: plain.file.run.selection, grep: grep.file.run.selection, again: again.file.run.selection }, null, 2);
+    expect(grep.file.run.selection?.id, selections).not.toBe(plain.file.run.selection?.id);
     expect(grep.file.run.selection?.files).toEqual(['history/outcomes.spec.ts', 'outcomes']);
     expect(again.file.run.selection?.files).toEqual(grep.file.run.selection?.files);
-    expect(again.file.run.selection?.id).toBe(grep.file.run.selection?.id);
+    expect(again.file.run.selection?.id, selections).toBe(grep.file.run.selection?.id);
     expect(lastFailed.file.run.selection?.notComparable).toEqual(['last-failed']);
 
     expect(grep.analysis).toMatchObject({ delta: null, noDelta: 'no-earlier-run' });
@@ -454,7 +458,7 @@ const fixtureStream = (environment = 'fixtures') => ({ environment, origin: 'loc
 function runAsync(env: Record<string, string>): Promise<string> {
   const cacheDir = mkdtempSync(path.join(tmpdir(), 'loupe-pw-cache-'));
   return new Promise<string>((resolve) => {
-    const child = spawn(process.execPath, [CLI, 'test', '--config', CONFIG, '--output', results()], { cwd: ROOT, env: { ...process.env, PWTEST_CACHE_DIR: cacheDir, ...env } });
+    const child = spawn(process.execPath, [CLI, 'test', '--config', CONFIG, '--output', results()], { cwd: ROOT, env: playwrightEnv({ PWTEST_CACHE_DIR: cacheDir, ...env }) });
     let output = '';
     child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
     child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()));
@@ -627,8 +631,8 @@ describe('history: a run without git information, one project, no retries settin
     const runEnv = { ...LOCAL, ...env, LOUPE_HISTORY: 'on', LOUPE_HISTORY_DIR: path.join(dir, 'loupe-history') };
     const run = (): string => {
       if (!noGit) return playwright(['test', '--config', config, '--output', path.join(dir, 'results')], runEnv).output;
-      // npx needs a shell on PATH: Playwright's CLI is started with node itself, PATH holding no git.
-      const result = spawnSync(process.execPath, [CLI, 'test', '--config', config, '--output', path.join(dir, 'results')], { cwd: ROOT, env: { ...process.env, ...runEnv, PATH: path.join(dir, 'no-bin') }, encoding: 'utf8' });
+      // PATH holds no git (nor anything else): Playwright's CLI is started with node itself, by its full path.
+      const result = spawnSync(process.execPath, [CLI, 'test', '--config', config, '--output', path.join(dir, 'results')], { cwd: ROOT, env: playwrightEnv({ ...runEnv, PATH: path.join(dir, 'no-bin') }), encoding: 'utf8' });
       return `${result.stdout}\n${result.stderr}`;
     };
     readReport(report, run());
@@ -653,7 +657,7 @@ describe('history: origin of a run from the VS Code extension', () => {
     const cacheDir = mkdtempSync(path.join(tmpdir(), 'loupe-pw-cache-'));
     const child = spawn(process.execPath, [CLI, 'test-server', '-c', CONFIG, '--host', '127.0.0.1'], {
       cwd: ROOT,
-      env: { ...process.env, PWTEST_CACHE_DIR: cacheDir, ...run.env },
+      env: playwrightEnv({ PWTEST_CACHE_DIR: cacheDir, ...run.env }),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let output = '';

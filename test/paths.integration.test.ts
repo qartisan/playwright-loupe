@@ -1,5 +1,5 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { errorSignature } from '../src/core/signature.js';
@@ -75,8 +75,6 @@ describe('paths in the report', () => {
 
     const env = {
       LOUPE_FIXTURE_REPORTER: path.join(ROOT, 'dist/index.js'),
-      // npx keeps its cache in the real home.
-      npm_config_cache: path.join(homedir(), '.npm'),
     };
     const as = (home: string) => ({ ...env, HOME: home, USERPROFILE: home });
     const configA = path.join(rootA, 'playwright.config.ts');
