@@ -1,30 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import { deriveEmbedded } from '../src/core/history/embed.js';
-import type { EmbeddedHistory, HistoryRun, HistoryTest, RunNotes } from '../src/schema/history-v1.js';
-import type { LoupeReport, Outcome } from '../src/schema/v2.js';
+import type { EmbeddedHistory, EmbeddedRun, HistoryRun, HistoryTest, RunNotes } from '../src/schema/history-v1.js';
+import type { LoupeReport, Outcome, Selection } from '../src/schema/v2.js';
 import {
   HISTORY_STATES,
   analyzeHistory,
   countResults,
+  currentFlags,
   decodeHistory,
   indexHistory,
   isExcluded,
   otherStreams,
   runFlags,
+  runSelection,
   stateOf,
   testCells,
   type CurrentReport,
   type ResultCode,
 } from '../src/shared/history.js';
-import { NO_NOTES, makeRunFile } from './helpers/history.js';
+import { NO_NOTES, PLAIN_SELECTION, makeRunFile, makeSelection } from './helpers/history.js';
 
 const STREAM = { environment: 'default', origin: 'local' };
+
+/** Another regular selection: `--grep @smoke`. */
+const SMOKE = makeSelection({ grep: [{ source: '@smoke', flags: 'gi', from: 'cli' }] });
+/** The plain selection with `--last-failed`: never comparable. */
+const LAST_FAILED = makeSelection({ notComparable: ['last-failed'] });
 
 /** A past run: one code per test of the report (`-` for no result), oldest run first in `history()`. */
 interface PastRun {
   codes: string;
   run?: Partial<HistoryRun>;
   signatureVersion?: number;
+  /** Written before selections were recorded: no `selection`. */
+  bare?: true;
 }
 
 function row(id: string, code: string, column: number): HistoryTest | null {
@@ -41,7 +50,8 @@ interface Setup {
   /** The current outcome of each test; the test ids are t0, t1, … */
   outcomes: Outcome[];
   past: PastRun[];
-  current?: { scope?: 'full' | 'partial'; excluded?: string | null; origin?: HistoryRun['origin']; retries?: number; stats?: Partial<LoupeReport['run']['stats']> };
+  /** The current run; its selection is the plain one (`PLAIN_SELECTION`) when not given. */
+  current?: { selection?: Selection; excluded?: string | null; origin?: HistoryRun['origin']; retries?: number; stats?: Partial<LoupeReport['run']['stats']> };
   /** The number of attempts of each current test; 1 when not given. */
   attempts?: number[];
   include?: EmbeddedHistory['include'];
@@ -53,14 +63,16 @@ interface Setup {
 /** The block the core would embed for these runs, and the report it goes with. */
 function history({ outcomes, past, current = {}, include = 'full', skipped = 0, notes, attempts = [] }: Setup): { block: EmbeddedHistory; report: CurrentReport } {
   const ids = outcomes.map((_, index) => `t${index}`);
-  const files = past.map(({ codes, run = {}, signatureVersion }, column) => {
+  const files = past.map(({ codes, run = {}, signatureVersion, bare }, column) => {
     const tests = ids.map((id, index) => row(id, codes[index] ?? '-', column)).filter((test): test is HistoryTest => test !== null);
-    const file = makeRunFile({ id: `r${column}`, startedAt: day(column), stream: STREAM, ...run }, tests);
+    const made = makeRunFile({ id: `r${column}`, startedAt: day(column), stream: STREAM, ...run }, tests);
+    const { selection: _selection, ...withoutSelection } = made.run;
+    const file = bare ? { ...made, run: withoutSelection } : made;
     return signatureVersion === undefined ? file : { ...file, signatureVersion };
   });
   const stats = { total: outcomes.length, passed: 0, failed: 0, flaky: 0, skipped: 0, ...current.stats };
   const report = {
-    run: { scope: current.scope ?? 'full', startedAt: '2026-11-30T10:00:00.000Z', stats },
+    run: { selection: current.selection ?? PLAIN_SELECTION, startedAt: '2026-11-30T10:00:00.000Z', stats },
     projects: [{ name: 'p', retries: current.retries ?? 0 }],
     tests: outcomes.map((outcome, index) => ({ id: ids[index], repeatEachIndex: 0, outcome, project: 'p', attempts: Array.from({ length: attempts[index] ?? 1 }, () => ({})) })),
   };
@@ -160,8 +172,10 @@ describe('test level: every result where the test ran, in a run not excluded', (
     expect(analysis.tests[0]).toMatchObject({ state: 'new-failure', earlier: 1, counters: { considered: 2, failures: 1 } });
   });
 
-  it('partial and ide runs count', () => {
-    expect(analyze({ outcomes: ['failed'], past: [{ codes: 'P' }, { codes: 'F', run: { scope: 'partial', scopeReasons: ['project'] } }] }).tests[0]?.state).toBe('still-failing');
+  it('runs of another selection, never comparable, without a selection, and ide runs count', () => {
+    expect(analyze({ outcomes: ['failed'], past: [{ codes: 'P' }, { codes: 'F', run: { scope: 'partial', scopeReasons: ['project'], selection: SMOKE } }] }).tests[0]?.state).toBe('still-failing');
+    expect(analyze({ outcomes: ['failed'], past: [{ codes: 'P' }, { codes: 'F', run: { selection: LAST_FAILED } }] }).tests[0]?.state).toBe('still-failing');
+    expect(analyze({ outcomes: ['failed'], past: [{ codes: 'P' }, { codes: 'F', bare: true }] }).tests[0]?.state).toBe('still-failing');
     expect(analyze({ outcomes: ['failed'], past: [{ codes: 'P' }, { codes: 'F', run: { origin: 'ide' } }] }).tests[0]?.state).toBe('still-failing');
   });
 
@@ -175,8 +189,9 @@ describe('test level: every result where the test ran, in a run not excluded', (
     expect(analysis.tests[0]).toMatchObject({ state: 'still-failing', counters: { considered: 1 } });
   });
 
-  it('a stream of partial runs only, and an ide stream, show test states', () => {
-    const partial = analyze({ outcomes: ['failed', 'failed'], past: [{ codes: 'P-', run: { scope: 'partial', scopeReasons: ['project'] } }, { codes: 'FP', run: { scope: 'partial', scopeReasons: ['project'] } }], current: { scope: 'partial' } });
+  it('a stream of runs of another selection only, and an ide stream, show test states', () => {
+    const smoke = { scope: 'partial' as const, scopeReasons: ['project'], selection: SMOKE };
+    const partial = analyze({ outcomes: ['failed', 'failed'], past: [{ codes: 'P-', run: smoke }, { codes: 'FP', run: smoke }], current: { selection: LAST_FAILED } });
     expect([partial.statesShown, partial.noStates, partial.tests.map((test) => test.state)]).toEqual([true, null, ['still-failing', 'new-failure']]);
     const ide = analyze({ outcomes: ['failed'], past: [{ codes: 'F', run: { origin: 'ide' } }], current: { origin: 'ide' } });
     expect([ide.statesShown, ide.tests[0]?.state, ide.counts['still-failing']]).toEqual([true, 'still-failing', 1]);
@@ -202,7 +217,8 @@ describe('loupe.notes.json: an exclusion from the file has the effect of LOUPE_E
 
   it('isExcluded: either source', () => {
     expect([isExcluded({ excluded: null }), isExcluded({ excluded: 'x' }), isExcluded({ excluded: null, notesExcluded: 'y' }), isExcluded({ excluded: 'x', notesExcluded: 'y' })]).toEqual([false, true, true, true]);
-    expect(runFlags({ scope: 'full', origin: 'local', excluded: 'x', notesExcluded: 'y' })).toEqual(['excluded']);
+    const run = { origin: 'local', excluded: 'x', notesExcluded: 'y', sel: 0 } as EmbeddedRun;
+    expect(runFlags({ selections: [PLAIN_SELECTION] }, run, PLAIN_SELECTION.id)).toEqual(['excluded']);
   });
 
   it('test level: its results are ignored, as for an exclusion at launch', () => {
@@ -211,7 +227,7 @@ describe('loupe.notes.json: an exclusion from the file has the effect of LOUPE_E
     const atLaunch = analyze({ outcomes: ['failed'], past: [past[0] as PastRun, { codes: 'F', run: { excluded: { reason: 'staging down' } } }] });
     expect(fromFile.tests[0]).toMatchObject({ state: 'new-failure', earlier: 1, counters: { considered: 2, failures: 1 } });
     expect(fromFile.tests).toEqual(atLaunch.tests);
-    const [, cell] = testCells(fromFile.history, indexHistory(fromFile.history), 0);
+    const [, cell] = testCells(fromFile.history, indexHistory(fromFile.history, PLAIN_SELECTION.id), 0);
     expect([cell?.flags, cell?.runCounts, cell?.counts]).toEqual([['excluded'], false, false]);
   });
 
@@ -223,7 +239,7 @@ describe('loupe.notes.json: an exclusion from the file has the effect of LOUPE_E
   it("include: 'all' brings it back at both levels", () => {
     const analysis = analyze({ outcomes: ['failed'], past: [{ codes: 'P' }, { codes: 'F' }], notes: excludedR1, include: 'all' });
     expect([analysis.tests[0]?.state, analysis.tests[0]?.counters.considered, analysis.delta?.previous.id]).toEqual(['still-failing', 3, 'r1']);
-    const [, cell] = testCells(analysis.history, indexHistory(analysis.history), 0);
+    const [, cell] = testCells(analysis.history, indexHistory(analysis.history, PLAIN_SELECTION.id), 0);
     expect([cell?.flags, cell?.runCounts, cell?.counts]).toEqual([['excluded'], true, true]);
   });
 
@@ -251,7 +267,14 @@ describe('run level: the verdict delta', () => {
   it('against the previous run counting at run level: pass rate points and failed tests', () => {
     const analysis = analyze({
       outcomes: ['passed'],
-      past: [{ codes: 'P', run: { id: 'full', stats: stats(8, 2) } }, { codes: 'P', run: { scope: 'partial', stats: stats(1, 0) } }, { codes: 'P', run: { origin: 'ide', stats: stats(1, 0) } }, { codes: 'P', run: { excluded: { reason: 'x' }, stats: stats(1, 0) } }],
+      past: [
+        { codes: 'P', run: { id: 'full', stats: stats(8, 2) } },
+        { codes: 'P', run: { selection: SMOKE, stats: stats(1, 0) } },
+        { codes: 'P', run: { selection: LAST_FAILED, stats: stats(1, 0) } },
+        { codes: 'P', bare: true, run: { stats: stats(1, 0) } },
+        { codes: 'P', run: { origin: 'ide', stats: stats(1, 0) } },
+        { codes: 'P', run: { excluded: { reason: 'x' }, stats: stats(1, 0) } },
+      ],
       current: { stats: stats(9, 1) },
     });
     expect(analysis.noDelta).toBeNull();
@@ -261,25 +284,106 @@ describe('run level: the verdict delta', () => {
   });
 
   it("include: 'all' compares with the previous run whatever it is", () => {
-    const analysis = analyze({ outcomes: ['passed'], past: [{ codes: 'P', run: { id: 'full' } }, { codes: 'P', run: { id: 'ide', origin: 'ide' } }], include: 'all', current: { scope: 'partial' } });
+    const analysis = analyze({ outcomes: ['passed'], past: [{ codes: 'P', run: { id: 'full' } }, { codes: 'P', run: { id: 'ide', origin: 'ide' } }], include: 'all', current: { selection: SMOKE } });
     expect([analysis.noDelta, analysis.delta?.previous.id]).toEqual([null, 'ide']);
+    // Another selection, a never-comparable run, a file without a selection, a never-comparable current run: all compared.
+    for (const newest of [{ run: { selection: SMOKE } }, { run: { selection: LAST_FAILED } }, { bare: true as const }]) {
+      const past = [{ codes: 'P', run: { id: 'full' } }, { codes: 'P', ...newest, run: { id: 'newest', ...newest.run } }];
+      expect(analyze({ outcomes: ['passed'], past, include: 'all', current: { selection: LAST_FAILED } }).delta?.previous.id).toBe('newest');
+    }
   });
 
   it('no delta when the current run does not count, with the reason; states are still computed', () => {
     const past = [{ codes: 'F' }];
-    expect(analyze({ outcomes: ['failed'], past, current: { scope: 'partial' } })).toMatchObject({ delta: null, noDelta: 'current-partial', counts: { 'still-failing': 1 } });
+    expect(analyze({ outcomes: ['failed'], past, current: { selection: LAST_FAILED } })).toMatchObject({ delta: null, noDelta: 'current-not-comparable', counts: { 'still-failing': 1 } });
     expect(analyze({ outcomes: ['failed'], past, current: { origin: 'ide' } })).toMatchObject({ delta: null, noDelta: 'current-ide' });
-    expect(analyze({ outcomes: ['failed'], past, current: { excluded: 'x', origin: 'ide', scope: 'partial' } })).toMatchObject({ delta: null, noDelta: 'current-excluded' });
+    expect(analyze({ outcomes: ['failed'], past, current: { excluded: 'x', origin: 'ide', selection: LAST_FAILED } })).toMatchObject({ delta: null, noDelta: 'current-excluded' });
+    expect(analyze({ outcomes: ['failed'], past, current: { origin: 'ide', selection: LAST_FAILED } })).toMatchObject({ delta: null, noDelta: 'current-ide' });
   });
 
   it('no delta when no earlier run counts at run level; states are still shown', () => {
-    const analysis = analyze({ outcomes: ['failed'], past: [{ codes: 'F', run: { scope: 'partial' } }, { codes: 'F', run: { origin: 'ide' } }] });
+    const analysis = analyze({ outcomes: ['failed'], past: [{ codes: 'F', run: { selection: SMOKE } }, { codes: 'F', run: { origin: 'ide' } }] });
     expect(analysis).toMatchObject({ delta: null, noDelta: 'no-earlier-run', statesShown: true, counts: { 'still-failing': 1 } });
   });
 
   it('no pass rate change when a run has no test that ran', () => {
     const analysis = analyze({ outcomes: ['skipped'], past: [{ codes: 'S', run: { stats: stats(0, 0, 1) } }], current: { stats: stats(0, 0, 1) } });
     expect(analysis.delta).toMatchObject({ passRatePoints: null, failed: 0 });
+  });
+});
+
+describe('run level: the previous run with the same selection (brief 29)', () => {
+  const stats = (passed: number, failed: number) => ({ total: passed + failed, passed, failed, flaky: 0, skipped: 0 });
+  const REGRESSION = makeSelection({ projects: ['app', 'webhooks'], script: 'regression' });
+
+  it('compares only runs with the same selection id, whatever their scope or script label', () => {
+    const past = [
+      { codes: 'P', run: { id: 'regression-1', scope: 'partial' as const, selection: REGRESSION } },
+      { codes: 'P', run: { id: 'smoke-1', scope: 'partial' as const, selection: SMOKE } },
+      // The same selection started from another npm script: the label is not in the id.
+      { codes: 'P', run: { id: 'regression-2', scope: 'partial' as const, selection: { ...REGRESSION, script: 'ci:regression' } } },
+      { codes: 'P', run: { id: 'smoke-2', scope: 'partial' as const, selection: SMOKE } },
+      { codes: 'P', run: { id: 'plain' } },
+    ];
+    expect(analyze({ outcomes: ['passed'], past, current: { selection: REGRESSION } }).delta?.previous.id).toBe('regression-2');
+    expect(analyze({ outcomes: ['passed'], past, current: { selection: SMOKE } }).delta?.previous.id).toBe('smoke-2');
+    expect(analyze({ outcomes: ['passed'], past, current: { selection: PLAIN_SELECTION } }).delta?.previous.id).toBe('plain');
+    // A selection no earlier run has.
+    const other = makeSelection({ files: ['tests/cart.spec.ts'] });
+    expect(analyze({ outcomes: ['passed'], past, current: { selection: other } })).toMatchObject({ delta: null, noDelta: 'no-earlier-run' });
+  });
+
+  it('a merged run is never compared with a run of the same projects that was not merged', () => {
+    const merged = makeSelection({ source: 'merge', projects: ['app'], config: null });
+    const command = makeSelection({ projects: ['app'], config: null });
+    expect(merged.id).not.toBe(command.id);
+    const past = [{ codes: 'P', run: { id: 'merged', selection: merged } }, { codes: 'P', run: { id: 'command', selection: command } }];
+    expect(analyze({ outcomes: ['passed'], past, current: { selection: merged } }).delta?.previous.id).toBe('merged');
+  });
+
+  it.each(['env', 'last-failed', 'only-changed', 'only', 'unknown-option', 'interrupted', 'timed-out', 'max-failures', 'unknown'])(
+    'never comparable, %s: a past run is skipped, a current run has no delta, both still count at test level',
+    (reason) => {
+      const never = makeSelection({ notComparable: [reason] });
+      // The id is the plain selection's: only the reason keeps the runs apart.
+      expect(never.id).toBe(PLAIN_SELECTION.id);
+      const skipped = analyze({ outcomes: ['failed'], past: [{ codes: 'P', run: { id: 'plain', stats: stats(1, 0) } }, { codes: 'F', run: { id: 'never', selection: never } }] });
+      expect([skipped.delta?.previous.id, skipped.tests[0]?.state, skipped.tests[0]?.counters.considered]).toEqual(['plain', 'still-failing', 3]);
+      const current = analyze({ outcomes: ['failed'], past: [{ codes: 'F' }], current: { selection: never } });
+      expect([current.delta, current.noDelta, current.tests[0]?.counters.considered]).toEqual([null, 'current-not-comparable', 2]);
+    },
+  );
+
+  it('an unknown selection (no id) is never compared, not even with another unknown one', () => {
+    const unknown = makeSelection({ source: 'unknown', notComparable: ['unknown'] });
+    expect(unknown.id).toBeNull();
+    // Without its reason, as a file might hold it: still never compared, for lack of an id.
+    const noReason = { ...unknown, notComparable: [] };
+    const past = [{ codes: 'P', run: { id: 'unknown', selection: noReason } }];
+    expect(analyze({ outcomes: ['passed'], past, current: { selection: noReason } })).toMatchObject({ delta: null, noDelta: 'current-not-comparable' });
+    expect(analyze({ outcomes: ['passed'], past, current: { selection: PLAIN_SELECTION } })).toMatchObject({ delta: null, noDelta: 'no-earlier-run' });
+  });
+
+  it('a run file without a selection: never compared, flagged, its results counted at test level', () => {
+    const analysis = analyze({ outcomes: ['failed'], past: [{ codes: 'F', run: { id: 'plain' } }, { codes: 'F', bare: true, run: { id: 'old' } }] });
+    expect([analysis.delta?.previous.id, analysis.tests[0]?.state, analysis.tests[0]?.counters.considered]).toEqual(['plain', 'still-failing', 3]);
+    expect(runSelection(analysis.history, analysis.history.runs[1] as EmbeddedRun)).toBeNull();
+    const cells = testCells(analysis.history, indexHistory(analysis.history, PLAIN_SELECTION.id), 0);
+    expect(cells.map((cell) => [cell.flags, cell.runCounts])).toEqual([
+      [[], true],
+      [['no-selection'], true],
+    ]);
+    // Only such files: no delta, the states all the same.
+    expect(analyze({ outcomes: ['failed'], past: [{ codes: 'F', bare: true }] })).toMatchObject({ delta: null, noDelta: 'no-earlier-run', statesShown: true, counts: { 'still-failing': 1 } });
+  });
+
+  it('flags every reason of a run at once, against the current selection; the current run has its own', () => {
+    const { block } = history({ outcomes: ['passed'], past: [{ codes: 'P', run: { origin: 'ide', excluded: { reason: 'x' }, selection: makeSelection({ grep: [{ source: 'a', flags: 'gi', from: 'cli' }], notComparable: ['last-failed'] }) } }] });
+    const run = block.runs[0] as EmbeddedRun;
+    expect(runFlags(block, run, PLAIN_SELECTION.id)).toEqual(['excluded', 'ide', 'not-comparable', 'other-selection']);
+    expect(runFlags(block, run, runSelection(block, run)?.id ?? null)).toEqual(['excluded', 'ide', 'not-comparable']);
+    expect(currentFlags({ current: { origin: 'ide', excluded: 'x', id: null } }, LAST_FAILED)).toEqual(['excluded', 'ide', 'not-comparable']);
+    expect(currentFlags({ current: { origin: 'local', excluded: null, id: null } }, PLAIN_SELECTION)).toEqual([]);
   });
 });
 
@@ -371,13 +475,13 @@ describe('the strip of a test', () => {
     const [first, second] = block.signatures;
     if (!first || !second) throw new Error('two signatures expected');
     const flagged = { ...block, signatures: [[first[0], first[1], true], [second[0], second[1]]] as typeof block.signatures };
-    const index = indexHistory(flagged);
+    const index = indexHistory(flagged, PLAIN_SELECTION.id);
     const cut = (test: number) => testCells(flagged, index, test)[0]?.failure?.cut;
     const firstTest = testCells(flagged, index, 0)[0]?.failure?.extract === first[1] ? 0 : 1;
     expect([cut(firstTest), cut(1 - firstTest)]).toEqual([true, false]);
     // The flag without the text (beyond the extracts kept): nothing to mark.
     const textless = { ...block, signatures: [[first[0], null, true], [second[0], second[1]]] as typeof block.signatures };
-    const textlessIndex = indexHistory(textless);
+    const textlessIndex = indexHistory(textless, PLAIN_SELECTION.id);
     expect([0, 1].map((test) => testCells(textless, textlessIndex, test)[0]?.failure?.cut)).toEqual([false, false]);
   });
 
@@ -386,16 +490,16 @@ describe('the strip of a test', () => {
       outcomes: ['failed', 'passed'],
       past: [
         { codes: 'FP', signatureVersion: 5 },
-        { codes: 'KP', run: { scope: 'partial', scopeReasons: ['grep'] } },
+        { codes: 'KP', run: { scope: 'partial', scopeReasons: ['grep'], selection: SMOKE } },
         { codes: 'F-', run: { excluded: { reason: 'restore' } } },
         { codes: 'SS', run: { origin: 'ide' } },
       ],
     });
-    const index = indexHistory(block);
+    const index = indexHistory(block, PLAIN_SELECTION.id);
     const cells = testCells(block, index, 0);
     expect(cells.map(({ index: column, code, attempts, flags, runCounts, counts, failure }) => ({ column, code, attempts, flags, runCounts, counts, failure }))).toEqual([
       { column: 0, code: 'F', attempts: 'FT', flags: [], runCounts: true, counts: true, failure: { category: null, extract: null, cut: false, compared: false, leftOut: false } },
-      { column: 1, code: 'K', attempts: 'FP', flags: ['partial'], runCounts: true, counts: true, failure: { category: 'Timeout', extract: 'extract t0 1', cut: false, compared: true, leftOut: false } },
+      { column: 1, code: 'K', attempts: 'FP', flags: ['other-selection'], runCounts: true, counts: true, failure: { category: 'Timeout', extract: 'extract t0 1', cut: false, compared: true, leftOut: false } },
       { column: 2, code: 'F', attempts: 'FT', flags: ['excluded'], runCounts: false, counts: false, failure: { category: 'Assertion', extract: 'extract t0 2', cut: false, compared: true, leftOut: false } },
       // A skipped result in a run that counts: the run counts, the result does not decide anything.
       { column: 3, code: 'S', attempts: 'S', flags: ['ide'], runCounts: true, counts: false, failure: null },

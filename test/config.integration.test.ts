@@ -20,7 +20,7 @@ describe('config loading in a real run', () => {
 
   it('stops the run on an invalid config, naming the key and suggesting the right one', () => {
     const outputFolder = path.join(workDir, 'invalid');
-    const result = playwright(['test', '--config', FIXTURE_CONFIG], {
+    const result = playwright(['test', '--config', FIXTURE_CONFIG, '--output', path.join(workDir, 'results-invalid')], {
       LOUPE_CONFIG: 'fixtures/invalid.loupe.config.ts',
       LOUPE_FIXTURE_OUTPUT: outputFolder,
     });
@@ -46,7 +46,7 @@ describe('config loading in a real run', () => {
 
   it('runs with onlyFailures outside --list: it warns that the report keeps every test', () => {
     const outputFolder = path.join(workDir, 'unknown-run');
-    const result = playwright(['test', '--config', UNKNOWN_OPTIONS_CONFIG], { LOUPE_FIXTURE_OUTPUT: outputFolder });
+    const result = playwright(['test', '--config', UNKNOWN_OPTIONS_CONFIG, '--output', path.join(workDir, 'results-unknown-options')], { LOUPE_FIXTURE_OUTPUT: outputFolder });
     expect(result.status, result.output).toBe(0);
     expect(result.output).toContain(
       'Loupe: reporter options: onlyFailures is not supported by Loupe and is ignored; the report keeps every test.',

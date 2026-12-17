@@ -6,9 +6,10 @@
  *
  * Two levels (brief 25, Step 0 decision 2):
  *
- * - **run level**, for the verdict delta: the runs that count in run-level
- *   statistics: full scope, not excluded, origin not `ide`; every run with
- *   `history.include: 'all'`;
+ * - **run level**, for the verdict delta: the runs comparable with the current
+ *   run: not excluded, origin not `ide`, never-comparable reason none (`nc`),
+ *   and the same selection id as the current run (brief 29); a run file
+ *   without a selection never is. Every run with `history.include: 'all'`;
  * - **test level**, for the failure states, Fixed and the counters: every
  *   result where the test ran (`P`, `F`, `K`; not `S`, not `-`) in a run that
  *   is not excluded. Partial and `ide` runs count. `include: 'all'` brings
@@ -16,7 +17,7 @@
  *
  * "Flaky" keeps Playwright's meaning: passed on retry, within one run.
  */
-import { EMBEDDED_HISTORY_VERSION, type EmbeddedHistory, type EmbeddedRun, type HistoryRun } from '../schema/history-v1.js';
+import { EMBEDDED_HISTORY_VERSION, type EmbeddedHistory, type EmbeddedRun, type EmbeddedSelection, type HistoryRun } from '../schema/history-v1.js';
 import type { LoupeReport, Outcome } from '../schema/v2.js';
 import { passRate } from './stats.js';
 
@@ -29,7 +30,7 @@ export type ResultCode = 'P' | 'F' | 'K' | 'S' | '-';
 
 /** What the compute reads from the report: the current run. */
 export type CurrentReport = {
-  run: Pick<LoupeReport['run'], 'scope' | 'startedAt' | 'stats'>;
+  run: Pick<LoupeReport['run'], 'startedAt' | 'stats'> & { selection: Pick<LoupeReport['run']['selection'], 'id' | 'notComparable'> };
   projects: ReadonlyArray<Pick<LoupeReport['projects'][number], 'name' | 'retries'>>;
   tests: ReadonlyArray<{ outcome: Outcome; project: string; attempts: ReadonlyArray<unknown> }>;
 };
@@ -44,7 +45,7 @@ export function decodeHistory(value: unknown, testCount: number): EmbeddedHistor
   const block = value as Partial<EmbeddedHistory>;
   if (block.v !== EMBEDDED_HISTORY_VERSION) return null;
   if (!Array.isArray(block.runs) || typeof block.cells !== 'string' || !Array.isArray(block.failures) || typeof block.failureAttempts !== 'string') return null;
-  if (!Array.isArray(block.attempts) || !Array.isArray(block.signatures) || !Array.isArray(block.others)) return null;
+  if (!Array.isArray(block.attempts) || !Array.isArray(block.signatures) || !Array.isArray(block.others) || !Array.isArray(block.selections)) return null;
   if (block.include !== 'full' && block.include !== 'all') return null;
   if (block.current === null || typeof block.current !== 'object' || typeof block.skipped !== 'number') return null;
   if (block.cells.length !== testCount * block.runs.length) return null;
@@ -52,8 +53,12 @@ export function decodeHistory(value: unknown, testCount: number): EmbeddedHistor
   return block as EmbeddedHistory;
 }
 
-/** Why a run does not count in run-level statistics; empty when it counts (or with `include: 'all'`). */
-export type RunFlag = 'excluded' | 'ide' | 'partial';
+/**
+ * Why a run is left out of run-level statistics by default; none when it counts (or with `include: 'all'`).
+ * `not-comparable`: the run itself is never compared (`nc`: `--last-failed`, interrupted, …). `no-selection`: a run
+ * file written before selections. `other-selection`: a selection id other than the current run's.
+ */
+export type RunFlag = 'excluded' | 'ide' | 'not-comparable' | 'no-selection' | 'other-selection';
 
 /** What an exclusion is read from: the launch reason (`LOUPE_EXCLUDE`) and the one from loupe.notes.json. */
 export type Exclusion = { excluded: string | null; notesExcluded?: string | undefined };
@@ -66,18 +71,42 @@ export function isExcluded(run: Exclusion): boolean {
   return run.excluded !== null || run.notesExcluded !== undefined;
 }
 
-/** Every reason a run is left out of run-level statistics by default, whatever `include` says. */
-export function runFlags(run: Exclusion & { scope: HistoryRun['scope']; origin: HistoryRun['origin'] }): RunFlag[] {
+/** The selection of a run of the window; null for a run file written without one. */
+export function runSelection(history: Pick<EmbeddedHistory, 'selections'>, run: Pick<EmbeddedRun, 'sel'>): EmbeddedSelection | null {
+  return run.sel === null ? null : (history.selections[run.sel] ?? null);
+}
+
+/** The current run's selection, as the run level compares it: its id, and its reasons never to compare. */
+export type CurrentSelection = Pick<LoupeReport['run']['selection'], 'id' | 'notComparable'>;
+
+/**
+ * Every reason a run of the window is left out of the run-level comparison with the current run (whose selection id
+ * is `current`, null when unknown) by default, whatever `include` says.
+ */
+export function runFlags(history: Pick<EmbeddedHistory, 'selections'>, run: EmbeddedRun, current: string | null): RunFlag[] {
   const flags: RunFlag[] = [];
   if (isExcluded(run)) flags.push('excluded');
   if (run.origin === 'ide') flags.push('ide');
-  if (run.scope === 'partial') flags.push('partial');
+  if (run.nc !== undefined && run.nc.length > 0) flags.push('not-comparable');
+  const selection = runSelection(history, run);
+  if (selection === null) flags.push('no-selection');
+  else if (selection.id === null || selection.id !== current) flags.push('other-selection');
   return flags;
 }
 
-/** Run level: the run counts in run-level statistics (the verdict delta). */
-export function countsForRun(run: Parameters<typeof runFlags>[0], include: EmbeddedHistory['include']): boolean {
-  return include === 'all' || runFlags(run).length === 0;
+/** Every reason the current run is not compared with earlier runs by default: the run-level flags it can have. */
+export function currentFlags(history: Pick<EmbeddedHistory, 'current'>, selection: CurrentSelection): RunFlag[] {
+  const flags: RunFlag[] = [];
+  if (isExcluded(history.current)) flags.push('excluded');
+  if (history.current.origin === 'ide') flags.push('ide');
+  // An unknown selection (no id) always has the reason `unknown`; checked apart all the same.
+  if (selection.notComparable.length > 0 || selection.id === null) flags.push('not-comparable');
+  return flags;
+}
+
+/** Run level: the run is compared with the current run (the verdict delta). */
+export function countsForRun(history: Pick<EmbeddedHistory, 'selections' | 'include'>, run: EmbeddedRun, current: string | null): boolean {
+  return history.include === 'all' || runFlags(history, run, current).length === 0;
 }
 
 /** Test level: the run's results count for its tests' states and counters. Only an exclusion removes them. */
@@ -154,10 +183,10 @@ export interface TestHistory {
 export type NoStatesReason = 'first-run' | 'all-excluded' | 'all-skipped';
 
 /** Why the verdict shows no delta. */
-export type NoDeltaReason = 'current-excluded' | 'current-ide' | 'current-partial' | 'no-earlier-run';
+export type NoDeltaReason = 'current-excluded' | 'current-ide' | 'current-not-comparable' | 'no-earlier-run';
 
 export interface RunDelta {
-  /** The previous run of the stream that counts at run level. */
+  /** The previous run of the stream that counts at run level: with `include: 'full'`, the previous run with the same selection. */
   previous: EmbeddedRun;
   /** Pass rate change in percentage points; null when either run has no test that ran. */
   passRatePoints: number | null;
@@ -185,7 +214,7 @@ export interface HistoryAnalysis {
    */
   noStates: NoStatesReason | null;
   delta: RunDelta | null;
-  /** Why there is no delta; null when there is one. */
+  /** Why there is no delta; null when there is one. `no-earlier-run`: no earlier run of the stream counts at run level. */
   noDelta: NoDeltaReason | null;
   /**
    * Runs of the window written with another signature version: their
@@ -234,12 +263,12 @@ export function analyzeHistory(history: EmbeddedHistory, report: CurrentReport):
 
 /** The verdict delta against the previous run counting at run level, or why there is none. */
 export function runDelta(history: EmbeddedHistory, report: Pick<CurrentReport, 'run'>): { delta: RunDelta | null; noDelta: NoDeltaReason | null } {
-  const current = { scope: report.run.scope, excluded: history.current.excluded, notesExcluded: history.current.notesExcluded, origin: history.current.origin };
-  if (!countsForRun(current, history.include)) {
-    const [flag] = runFlags(current);
-    return { delta: null, noDelta: flag === 'excluded' ? 'current-excluded' : flag === 'ide' ? 'current-ide' : 'current-partial' };
+  const { selection } = report.run;
+  if (history.include !== 'all') {
+    const [flag] = currentFlags(history, selection);
+    if (flag !== undefined) return { delta: null, noDelta: flag === 'excluded' ? 'current-excluded' : flag === 'ide' ? 'current-ide' : 'current-not-comparable' };
   }
-  const previous = [...history.runs].reverse().find((run) => countsForRun(run, history.include));
+  const previous = [...history.runs].reverse().find((run) => countsForRun(history, run, selection.id));
   if (previous === undefined) return { delta: null, noDelta: 'no-earlier-run' };
   const now = passRate(report.run.stats);
   const before = passRate(previous.stats);
@@ -288,9 +317,12 @@ export interface HistoryCell {
 export interface HistoryIndex {
   failureRows: Map<number, { sigs: number[]; attempts: string[] }>;
   attempts: Map<number, string>;
+  /** The run-level flags of each run of the window, against the current run's selection. */
+  flags: RunFlag[][];
 }
 
-export function indexHistory(history: EmbeddedHistory): HistoryIndex {
+/** `current`: the current run's selection id, which the runs' flags are relative to. */
+export function indexHistory(history: EmbeddedHistory, current: string | null): HistoryIndex {
   const width = history.runs.length;
   const attemptList = history.failureAttempts === '' ? [] : history.failureAttempts.split(' ');
   const failureRows = new Map<number, { sigs: number[]; attempts: string[] }>();
@@ -300,7 +332,11 @@ export function indexHistory(history: EmbeddedHistory): HistoryIndex {
     failureRows.set(test, { sigs, attempts: attemptList.slice(offset, offset + sigs.length) });
     offset += sigs.length;
   }
-  return { failureRows, attempts: new Map(history.attempts.map(([test, run, attempts]) => [test * width + run, attempts])) };
+  return {
+    failureRows,
+    attempts: new Map(history.attempts.map(([test, run, attempts]) => [test * width + run, attempts])),
+    flags: history.runs.map((run) => runFlags(history, run, current)),
+  };
 }
 
 /** The strip of one test: one cell per run of the window, oldest first. */
@@ -312,7 +348,7 @@ export function testCells(history: EmbeddedHistory, index: HistoryIndex, test: n
   return history.runs.map((run, column): HistoryCell => {
     const code = history.cells[test * width + column] as ResultCode;
     const runCounts = countsForTests(run, history.include);
-    const base = { index: column, run, code, flags: runFlags(run), runCounts, counts: ran(code) && runCounts };
+    const base = { index: column, run, code, flags: index.flags[column] ?? [], runCounts, counts: ran(code) && runCounts };
     if (code === 'F' || code === 'K') {
       const ordinal = failing++;
       const sig = row?.sigs[ordinal] ?? -1;

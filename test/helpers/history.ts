@@ -2,10 +2,41 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { runFileName, streamHash } from '../../src/core/history/runFile.js';
+import { sealSelection } from '../../src/core/selection.js';
 import type { HistoryRun, HistoryRunFile, RunNotes } from '../../src/schema/history-v1.js';
+import type { Selection } from '../../src/schema/v2.js';
 
 /** The embed options of a run without a notes file. */
 export const NO_NOTES = { notes: new Map<string, RunNotes>() as ReadonlyMap<string, RunNotes>, notesFile: 'absent' as const, notesPath: 'loupe.notes.json' as string | null };
+
+/**
+ * A sealed selection (masked with nothing, with its id): by default the one of a plain `playwright test` with
+ * `playwright.config.ts`, which `makeRunFile` writes; `overrides` change it before its id is computed.
+ */
+export function makeSelection(overrides: Partial<Omit<Selection, 'id'>> = {}): Selection {
+  const plain: Selection = {
+    id: null,
+    source: 'command',
+    projects: null,
+    noDeps: false,
+    grep: [],
+    grepInvert: [],
+    files: [],
+    testList: null,
+    testListInvert: null,
+    browser: null,
+    repeatEach: null,
+    shard: null,
+    config: 'playwright.config.ts',
+    unknownOptions: [],
+    script: null,
+    notComparable: [],
+  };
+  return sealSelection({ ...plain, ...overrides }, (text) => text);
+}
+
+/** The selection of a plain `playwright test`: the default of `makeRunFile`. */
+export const PLAIN_SELECTION = makeSelection();
 
 /** A valid run file of one passed test; `run` overrides the run metadata. */
 export function makeRunFile(run: Partial<HistoryRun> = {}, tests: HistoryRunFile['tests'] = [{ id: 't1', t: ['p', 'a.spec.ts', 'passes'], o: 'P', d: 5 }]): HistoryRunFile {
@@ -25,6 +56,7 @@ export function makeRunFile(run: Partial<HistoryRun> = {}, tests: HistoryRunFile
       stream: { environment: 'default', origin: 'local' },
       scope: 'full',
       scopeReasons: [],
+      selection: PLAIN_SELECTION,
       merged: false,
       excluded: null,
       ciProvider: null,

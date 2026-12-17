@@ -9,8 +9,8 @@ import { deriveEmbedded, deriveWithinBudget } from '../../src/core/history/embed
 import { extract } from '../../src/core/history/runFile.js';
 import type { EmbeddedHistory, HistoryRun, HistoryRunFile, HistoryTest, RunNotes } from '../../src/schema/history-v1.js';
 import type { NotesFileStatus } from '../../src/schema/notes-v1.js';
-import type { LoupeReport, Stats, TestCase } from '../../src/schema/v2.js';
-import { makeRunFile } from './history.js';
+import type { LoupeReport, Selection, Stats, TestCase } from '../../src/schema/v2.js';
+import { PLAIN_SELECTION, makeRunFile, makeSelection } from './history.js';
 import { random, repeatedReport, simulateWindow } from './history-sim.js';
 
 export const HISTORY_SCENARIOS = [
@@ -25,6 +25,10 @@ export const HISTORY_SCENARIOS = [
   'version-break',
   'current-partial',
   'all-partial',
+  'two-selections',
+  'selection-and-full',
+  'no-selection',
+  'not-comparable',
   'ide',
   'skipped',
   'skipped-some',
@@ -48,8 +52,14 @@ export const SCENARIO_HELP: Record<HistoryScenario, string> = {
   'no-retries': 'normal, no retries in any run or now',
   'several-streams': 'normal, plus the latest run of three other streams',
   'version-break': "normal, the 8 oldest runs written with another signature version",
-  'current-partial': 'normal, the current run partial (no delta)',
-  'all-partial': 'every run partial (--project chromium-a), the current one too: test states, no delta',
+  'current-partial': "normal, the current run partial (the sample's --grep-invert): no earlier run with its selection, no delta",
+  'all-partial': 'every run partial (--project chromium-a), the current one too: the same selection, test states and a delta',
+  'two-selections':
+    'two npm scripts alternating in one stream (regression: --project chromium-a; smoke: --grep @smoke), the current run a regression one: compared with the previous regression run',
+  'selection-and-full': 'plain runs and --grep @smoke runs mixed, the current run plain: compared with the previous plain run',
+  'no-selection': 'normal, the 12 oldest runs written before selections were recorded: never compared at run level, counted at test level',
+  'not-comparable':
+    'normal, with a --last-failed run, an interrupted run and a --max-failures run in the window, and the current run timed out (globalTimeout): no delta',
   ide: 'an ide stream: every run from the IDE, the current one too: test states, no delta',
   skipped: 'every run file of the window skipped (written by a newer Loupe): no test states',
   'skipped-some': 'normal, the window shortened to 17 runs by 3 skipped files: test states and the skipped notice',
@@ -63,6 +73,11 @@ export const SCENARIO_HELP: Record<HistoryScenario, string> = {
 };
 
 const STREAM: HistoryRun['stream'] = { environment: 'default', origin: 'local' };
+
+/** The selection of a plain `playwright test`: the current run's, and every run's by default, as `makeRunFile` has it. */
+const PLAIN = PLAIN_SELECTION;
+/** `--grep @smoke`: the partial run of the normal stream. */
+const SMOKE = makeSelection({ grep: [{ source: '@smoke', flags: 'gi', from: 'cli' }], script: 'smoke' });
 const RUNS = 20;
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -146,6 +161,7 @@ function pastRuns(report: LoupeReport, { pattern, run: meta = () => ({}), signat
         stats,
         projects: report.projects.map((project) => ({ name: project.name, retries: project.retries })),
         git: { commit: `${(0xabc1230 + run).toString(16)}0000000000000000000000000000000000`.slice(0, 40), branch: 'main' },
+        selection: PLAIN,
         ...meta(run),
       },
       tests,
@@ -155,14 +171,23 @@ function pastRuns(report: LoupeReport, { pattern, run: meta = () => ({}), signat
   return files.reverse();
 }
 
-/** The flags of the normal stream: run 5 partial, run 9 excluded, run 13 from the IDE. */
+/** The flags of the normal stream: run 5 partial (another selection), run 9 excluded, run 13 from the IDE. */
 const mixedRuns = (run: number): Partial<HistoryRun> =>
-  run === 5 ? { scope: 'partial', scopeReasons: ['grep'] } : run === 9 ? { excluded: { reason: 'staging database restored during the run' } } : run === 13 ? { origin: 'ide' } : {};
+  run === 5 ? { scope: 'partial', scopeReasons: ['grep'], selection: SMOKE } : run === 9 ? { excluded: { reason: 'staging database restored during the run' } } : run === 13 ? { origin: 'ide' } : {};
 
 /** In the partial run of the normal stream, only the tests that match the grep ran. */
 const withGrep = (pattern: Pattern): Pattern => (test, index, run) => (run === 5 && index % 2 === 1 ? '-' : pattern(test, index, run));
 
-const full = (report: LoupeReport): LoupeReport => ({ ...report, run: { ...report.run, scope: 'full', scopeReasons: [] } });
+const full = (report: LoupeReport): LoupeReport => ({ ...report, run: { ...report.run, scope: 'full', scopeReasons: [], selection: PLAIN } });
+
+/** The report as a partial run with this selection. */
+const selected = (report: LoupeReport, selection: Selection, scopeReasons: string[]): LoupeReport => ({ ...report, run: { ...report.run, scope: 'partial', scopeReasons, selection } });
+
+/** A run file with no selection, as Loupe wrote them before selections were recorded. */
+const withoutSelection = (file: HistoryRunFile): HistoryRunFile => {
+  const { selection: _selection, ...run } = file.run;
+  return { ...file, run };
+};
 
 /**
  * The report and the block of a scenario. The sample's own run is partial:
@@ -243,9 +268,45 @@ export function historyScenario(name: HistoryScenario, sample: LoupeReport): { r
       break;
     case 'all-partial': {
       // `--project chromium-a` every time: the other project's tests never ran.
-      report = sample;
-      const project = sample.projects[0]?.name;
-      runs = pastRuns(report, { pattern: (test, index, run) => (test.project === project ? normal(test, index, run) : '-'), run: () => ({ scope: 'partial', scopeReasons: ['project'] }) });
+      const project = sample.projects[0]?.name ?? '';
+      const only = makeSelection({ projects: [project] });
+      report = selected(sample, only, ['project']);
+      runs = pastRuns(report, { pattern: (test, index, run) => (test.project === project ? normal(test, index, run) : '-'), run: () => ({ scope: 'partial', scopeReasons: ['project'], selection: only }) });
+      break;
+    }
+    case 'two-selections': {
+      // Two npm scripts in one stream: `regression` (--project chromium-a) and `smoke` (--grep @smoke), in turn.
+      const project = sample.projects[0]?.name ?? '';
+      const regression = makeSelection({ projects: [project], script: 'regression' });
+      report = selected(sample, regression, ['project']);
+      // The newest run (19) is a smoke run: the previous regression run is the one before it.
+      const isRegression = (run: number) => run % 2 === 0;
+      runs = pastRuns(report, {
+        pattern: (test, index, run) => (isRegression(run) ? (test.project === project ? normal(test, index, run) : '-') : index % 3 === 0 ? normal(test, index, run) : '-'),
+        run: (run) => (isRegression(run) ? { scope: 'partial', scopeReasons: ['project'], selection: regression } : { scope: 'partial', scopeReasons: ['grep'], selection: SMOKE }),
+      });
+      break;
+    }
+    case 'selection-and-full':
+      // Plain runs, with a --grep @smoke run every third run.
+      runs = pastRuns(report, {
+        pattern: (test, index, run) => (run % 3 === 2 && index % 3 !== 0 ? '-' : normal(test, index, run)),
+        run: (run) => (run % 3 === 2 ? { scope: 'partial', scopeReasons: ['grep'], selection: SMOKE } : {}),
+      });
+      break;
+    case 'no-selection':
+      // The 12 oldest runs come from a Loupe that did not record selections.
+      runs = stream(normal).map((file, index) => (index >= 8 ? withoutSelection(file) : file));
+      break;
+    case 'not-comparable': {
+      const reasons: Record<number, string[]> = { 4: ['last-failed'], 11: ['interrupted'], 17: ['max-failures'] };
+      report = { ...report, run: { ...report.run, status: 'timedout', selection: makeSelection({ notComparable: ['timed-out'] }) } };
+      runs = stream(normal, {
+        run: (run) => {
+          const nc = reasons[run];
+          return nc === undefined ? mixedRuns(run) : { selection: makeSelection({ notComparable: nc }), ...(nc[0] === 'interrupted' ? { status: 'interrupted' } : {}) };
+        },
+      });
       break;
     }
     case 'ide': {

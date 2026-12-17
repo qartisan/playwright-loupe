@@ -30,7 +30,8 @@ describe('test-server cycles: each report holds only its own run', () => {
     const cacheDir = path.join(workDir, 'pw-cache');
     const child = spawn(process.execPath, [CLI, 'test-server', '-c', LOAD_ERROR_CONFIG, '--host', '127.0.0.1'], {
       cwd: ROOT,
-      env: { ...process.env, PWTEST_CACHE_DIR: cacheDir, LOUPE_FIXTURE_OUTPUT: output },
+      // Its own output folder: the test server has no --output, the config reads it.
+      env: { ...process.env, PWTEST_CACHE_DIR: cacheDir, LOUPE_FIXTURE_OUTPUT: output, LOUPE_FIXTURE_RESULTS: path.join(workDir, 'results') },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let log = '';

@@ -14,6 +14,7 @@
  */
 
 import type { NotesFileStatus } from './notes-v1.js';
+import type { Selection } from './v2.js';
 
 export const HISTORY_VERSION = 1;
 
@@ -62,6 +63,12 @@ export interface HistoryRun {
   stream: Partial<Record<StreamKeyPart, string | null>>;
   scope: 'full' | 'partial';
   scopeReasons: string[];
+  /**
+   * What chose the tests of the run, as the report's `run.selection` (report schema 2), masked when written. Two runs
+   * of a stream are compared at run level only when their selections have the same id. Absent from files written
+   * before it existed: such a run is never compared at run level, and still counts at test level.
+   */
+  selection?: HistorySelection;
   /** Written by `merge-reports`. */
   merged: boolean;
   /** Set at launch with `LOUPE_EXCLUDE`. `cut`: the reason was cut (and ends with `…`), written only then. */
@@ -73,6 +80,12 @@ export interface HistoryRun {
   /** Errors outside tests. */
   errors: HistoryError[];
 }
+
+/**
+ * The selection of a run file: the shape of `Selection` in report schema 2. This history version keeps it, whatever
+ * later report schemas do.
+ */
+export type HistorySelection = Selection;
 
 export interface HistoryError {
   sig: string;
@@ -132,7 +145,10 @@ export const NO_RESULT = '-';
 
 export interface EmbeddedHistory {
   v: typeof EMBEDDED_HISTORY_VERSION;
-  /** `history.include`: whether partial, excluded and `ide` runs count in run-level statistics. */
+  /**
+   * `history.include`: whether runs of another selection, never comparable or without a selection, excluded and `ide`
+   * runs count in run-level statistics.
+   */
   include: 'full' | 'all';
   /** The signature version of the current run; a run of another version has `sameSignatures: false`. */
   signatureVersion: number;
@@ -170,6 +186,11 @@ export interface EmbeddedHistory {
   skipped: number;
   /** The runs of the window, oldest first: run `k` is column `k` of `cells`. */
   runs: EmbeddedRun[];
+  /**
+   * The distinct selections of the runs of the window, each once, in the order of their first run: `EmbeddedRun.sel`
+   * is an index into it. The script label and the reasons never to compare are per run (`script`, `nc`).
+   */
+  selections: EmbeddedSelection[];
   /**
    * One character per test of the report (in `tests` order) and run of the
    * window: `cells[test * runs.length + run]`. Outcome codes, `-` for no result.
@@ -262,7 +283,16 @@ export interface EmbeddedRun extends RunNotes {
   projects: Array<[name: string, retries: number]>;
   /** False when the run has another signature version: its statuses compare, its signatures do not. */
   sameSignatures: boolean;
+  /** Index of the run's selection in `selections`; null for a run file written without one, never compared at run level. */
+  sel: number | null;
+  /** The selection's npm script label (`Selection.script`); only when it has one. */
+  script?: string;
+  /** Why the run is never compared at run level (`Selection.notComparable`); only when there is a reason. */
+  nc?: string[];
 }
+
+/** A selection of the window, as the run files hold it, without what is per run. */
+export type EmbeddedSelection = Omit<Selection, 'script' | 'notComparable'>;
 
 export interface EmbeddedOtherRun {
   stream: HistoryRun['stream'];

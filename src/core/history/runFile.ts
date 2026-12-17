@@ -100,6 +100,8 @@ export function encodeRun(report: LoupeReport, meta: RunMeta): HistoryRunFile {
       stream: meta.stream,
       scope: run.scope,
       scopeReasons: [...run.scopeReasons],
+      // Already sealed (masked, with its id) by the report.
+      selection: structuredClone(run.selection),
       merged: meta.merged,
       excluded: meta.excluded,
       ciProvider: run.environment.ciProvider,

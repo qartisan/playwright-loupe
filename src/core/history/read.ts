@@ -2,7 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip as gunzipCallback } from 'node:zlib';
-import { HISTORY_VERSION, type HistoryRunFile } from '../../schema/history-v1.js';
+import { HISTORY_VERSION, type HistoryRunFile, type HistorySelection } from '../../schema/history-v1.js';
 import { createPathRewriter } from '../paths.js';
 import { REDACTED, createRedactor, type RedactOptions } from '../redact.js';
 import { parseRunFileName, type RunFileName } from './runFile.js';
@@ -107,6 +107,39 @@ function isGit(value: unknown): boolean {
   return isObject(value) && isNullable(value['commit'], isString) && isNullable(value['branch'], isString);
 }
 
+function isPattern(value: unknown): boolean {
+  return isObject(value) && isString(value['source']) && isString(value['flags']) && isString(value['from']);
+}
+
+const isPatterns = (value: unknown): boolean => Array.isArray(value) && value.every(isPattern);
+
+function isShard(value: unknown): boolean {
+  return isObject(value) && isNumber(value['current']) && isNumber(value['total']);
+}
+
+/** A run's selection, as readers rely on it: a malformed one makes the file corrupt, as any other malformed key does. */
+function isSelection(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    isNullable(value['id'], isString) &&
+    isString(value['source']) &&
+    isNullable(value['projects'], isStrings) &&
+    isBoolean(value['noDeps']) &&
+    isPatterns(value['grep']) &&
+    isPatterns(value['grepInvert']) &&
+    isStrings(value['files']) &&
+    isNullable(value['testList'], isString) &&
+    isNullable(value['testListInvert'], isString) &&
+    isNullable(value['browser'], isString) &&
+    isNullable(value['repeatEach'], isNumber) &&
+    isNullable(value['shard'], isShard) &&
+    isNullable(value['config'], isString) &&
+    isStrings(value['unknownOptions']) &&
+    isNullable(value['script'], isString) &&
+    isStrings(value['notComparable'])
+  );
+}
+
 /** What readers rely on; other keys are not checked, so an optional key added later is read as before. */
 function isRun(value: unknown): boolean {
   if (!isObject(value)) return false;
@@ -123,6 +156,7 @@ function isRun(value: unknown): boolean {
     isObject(value['stream']) &&
     isString(value['scope']) &&
     isStrings(value['scopeReasons']) &&
+    isOptional(value['selection'], isSelection) &&
     (excluded === null || (isObject(excluded) && isString(excluded['reason']) && isOptional(excluded['cut'], isBoolean))) &&
     Array.isArray(value['errors']) &&
     value['errors'].every(isRunError)
@@ -224,12 +258,36 @@ function replayReason(excluded: NonNullable<HistoryRunFile['run']['excluded']>, 
   return { ...excluded, reason: `${replay(excluded.reason.slice(0, excluded.reason.length - ellipsis.length), true)}${ellipsis}` };
 }
 
+/**
+ * The texts of a selection, replayed. Its id stays as written: it was computed on the text masked then, so a value
+ * masked only now leaves the id of the earlier runs apart from the ids of the runs that mask it (never compared:
+ * the safe direction). The script label is the one text cut when written: one that ends with `…` is replayed as cut.
+ */
+function replaySelection(selection: HistorySelection, replay: Replay): HistorySelection {
+  const text = (value: string | null): string | null => (value === null ? null : replay(value));
+  const script = selection.script;
+  return {
+    ...selection,
+    projects: selection.projects === null ? null : selection.projects.map((name) => replay(name)),
+    grep: selection.grep.map((pattern) => ({ ...pattern, source: replay(pattern.source) })),
+    grepInvert: selection.grepInvert.map((pattern) => ({ ...pattern, source: replay(pattern.source) })),
+    files: selection.files.map((file) => replay(file)),
+    testList: text(selection.testList),
+    testListInvert: text(selection.testListInvert),
+    browser: text(selection.browser),
+    config: text(selection.config),
+    unknownOptions: selection.unknownOptions.map((name) => replay(name)),
+    script: script === null ? null : script.endsWith('…') ? `${replay(script.slice(0, -1), true)}…` : replay(script),
+  };
+}
+
 /** The text of a run file that does not come from Loupe's own codes and ids, replayed. */
 export function replayRun(file: HistoryRunFile, replay: Replay): HistoryRunFile {
   return {
     ...file,
     run: {
       ...file.run,
+      ...(file.run.selection === undefined ? {} : { selection: replaySelection(file.run.selection, replay) }),
       excluded: file.run.excluded === null ? null : replayReason(file.run.excluded, replay),
       errors: file.run.errors.map((error) => ({ ...error, x: replay(error.x, error.xc === true) })),
     },

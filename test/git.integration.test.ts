@@ -45,7 +45,8 @@ describe('sources of run.git in a real run', () => {
   /** Runs the git fixture suite (or lists it) and returns its report; every report must validate against the schema. */
   function run(name: string, env: Record<string, string>, list = false): LoupeReport {
     const outputFolder = path.join(workDir, name);
-    const result = playwright(['test', '--config', GIT_CONFIG, ...(list ? ['--list'] : [])], {
+    // Its own output folder (--output): Playwright empties it at the start of a run.
+    const result = playwright(['test', '--config', GIT_CONFIG, '--output', path.join(workDir, `results-${name}`), ...(list ? ['--list'] : [])], {
       ...NO_CI,
       ...env,
       LOUPE_FIXTURE_OUTPUT: outputFolder,
@@ -109,7 +110,7 @@ describe('sources of run.git in a real run', () => {
   it('takes no local commit in a report written by merge-reports', (context) => {
     if (local.commit === null) context.skip('not in a git checkout: a local commit could not show');
     const blobFolder = path.join(workDir, 'blob');
-    const blob = playwright(['test', '--config', GIT_CONFIG, '--reporter', 'blob'], { ...NO_CI, PLAYWRIGHT_BLOB_OUTPUT_DIR: blobFolder });
+    const blob = playwright(['test', '--config', GIT_CONFIG, '--reporter', 'blob', '--output', path.join(workDir, 'results-blob')], { ...NO_CI, PLAYWRIGHT_BLOB_OUTPUT_DIR: blobFolder });
     const zips = existsSync(blobFolder) ? readdirSync(blobFolder).filter((file) => file.endsWith('.zip')) : [];
     if (zips.length === 0) throw new Error(`No blob produced (exit code ${blob.status}).\n${blob.output}`);
     const blobs = path.join(workDir, 'blobs');

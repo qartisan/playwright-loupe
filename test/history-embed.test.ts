@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { deriveEmbedded } from '../src/core/history/embed.js';
 import { EMBEDDED_EXTRACTS, type HistoryRunFile, type HistoryTest } from '../src/schema/history-v1.js';
 import type { LoupeReport } from '../src/schema/v2.js';
-import { NO_NOTES, makeRunFile } from './helpers/history.js';
+import { NO_NOTES, PLAIN_SELECTION, makeRunFile, makeSelection } from './helpers/history.js';
 
 const STREAM = { environment: 'staging', origin: 'ci' };
 const OPTIONS = { include: 'full' as const, stream: STREAM, current: { origin: 'ci' as const, excluded: null, id: 'current' }, currentRunId: 'current', ...NO_NOTES };
@@ -225,7 +225,36 @@ describe('deriveEmbedded', () => {
         ['api', 0],
       ],
       sameSignatures: true,
+      sel: 0,
     });
+  });
+
+  it('gives each distinct selection of the window once, without the script label and the reasons, which each run keeps', () => {
+    const smoke = makeSelection({ grep: [{ source: '@smoke', flags: 'gi', from: 'cli' }], script: 'smoke' });
+    const withRun = (file: HistoryRunFile, extra: Partial<HistoryRunFile['run']>): HistoryRunFile => ({ ...file, run: { ...file.run, ...extra } });
+    const { selection: _selection, ...bare } = run('r0', 1, [row('a', 'P')]).run;
+    const runs = [
+      withRun(run('r4', 5, [row('a', 'P')]), { selection: { ...PLAIN_SELECTION, script: 'regression' } }),
+      withRun(run('r3', 4, [row('a', 'P')]), { selection: makeSelection({ notComparable: ['last-failed'] }) }),
+      withRun(run('r2', 3, [row('a', 'P')]), { selection: smoke }),
+      run('r1', 2, [row('a', 'P')]),
+      { ...run('r0', 1, [row('a', 'P')]), run: bare },
+    ];
+    const value = deriveEmbedded(report(['a']), { runs, others: [], skipped: 0 }, OPTIONS);
+    const { script: _script, notComparable: _reasons, ...plain } = PLAIN_SELECTION;
+    const { script: _smokeScript, notComparable: _smokeReasons, ...smokeEntry } = smoke;
+    // In the order of their first run, oldest first; a run with the plain selection and a reason shares its entry.
+    expect(value?.selections).toEqual([plain, smokeEntry]);
+    expect(value?.runs.map(({ id, sel, script, nc }) => ({ id, sel, script, nc }))).toEqual([
+      { id: 'r0', sel: null, script: undefined, nc: undefined },
+      { id: 'r1', sel: 0, script: undefined, nc: undefined },
+      { id: 'r2', sel: 1, script: 'smoke', nc: undefined },
+      { id: 'r3', sel: 0, script: undefined, nc: ['last-failed'] },
+      { id: 'r4', sel: 0, script: 'regression', nc: undefined },
+    ]);
+    // `script` and `nc` only when set: no key at all otherwise.
+    expect(Object.keys(value?.runs[1] ?? {})).not.toContain('script');
+    expect(Object.keys(value?.runs[1] ?? {})).not.toContain('nc');
   });
 
   it('gives the newest run of each other stream as one character per test of the report', () => {

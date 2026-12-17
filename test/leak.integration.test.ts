@@ -191,8 +191,8 @@ describe('the leak canary', () => {
  * The canary with a selection on the command line: a secret of `redact.env` in
  * `--grep-invert`, a canary home in a file filter that names no file (kept as
  * written, masked), and the absolute path of the test folder, under the real
- * home on most machines (made relative). The run files get the selection with
- * the history part of brief 29: their canary is the one with history below.
+ * home on most machines (made relative). The run files and the embedded
+ * history hold the selection too: their canary is the one with history below.
  */
 describe('the leak canary with a selection', () => {
   let workDir: string;
@@ -257,6 +257,9 @@ describe('the leak canary with a selection', () => {
  * The canary with history on: the run files Loupe writes and the history it
  * embeds hold no home, canary name or secret either; and a value added to
  * `redact.env` after a run was recorded is masked in the next report's history.
+ * Both runs have a selection (brief 29): the late value in `--grep-invert`, a
+ * secret and a canary home in file filters that name no file, and the absolute
+ * path of the test folder.
  */
 describe('the leak canary with history', () => {
   let workDir: string;
@@ -267,7 +270,7 @@ describe('the leak canary with history', () => {
 
   const run = (name: string, env: Record<string, string> = {}): string => {
     const folder = path.join(workDir, name);
-    const result = playwright(['test', '--config', 'fixtures/leak.config.ts', '--output', path.join(workDir, `results-${name}`)], {
+    const result = playwright(['test', '--config', 'fixtures/leak.config.ts', '--output', path.join(workDir, `results-${name}`), ...SELECTION], {
       LOUPE_FIXTURE_OUTPUT: folder,
       LOUPE_HISTORY: 'on',
       LOUPE_HISTORY_DIR: history,
@@ -277,6 +280,14 @@ describe('the leak canary with history', () => {
     outputs += result.output;
     return folder;
   };
+  // No shell character (`|`): on Windows the command goes through cmd.exe. The test folder keeps every test in.
+  const SELECTION = [
+    '--grep-invert',
+    `${LATE.value}-never`,
+    `/home/${CANARY}/gone.spec.ts`,
+    `${SECRETS.LOUPE_LEAK_SECRET}-gone.spec.ts`,
+    path.join(ROOT, 'fixtures', 'leak').replaceAll('\\', '/'),
+  ];
   const runPaths = (): string[] => readdirSync(path.join(history, 'runs')).map((name) => path.join(history, 'runs', name));
   // Run files are gzipped: searched decompressed, or a leak would pass unseen.
   const runFiles = (): string[] => runPaths().map(readRunFile);
@@ -331,6 +342,23 @@ describe('the leak canary with history', () => {
       }
       expect(homePaths(text)).toEqual([]);
     }
+  });
+
+  it('records the selection of both runs, masked, and embeds the first one masked with the value added later (positive control)', () => {
+    type File = { run: { selection: { id: string | null; files: string[]; grepInvert: Array<{ source: string }> } } };
+    const [older, newer] = runFiles()
+      .map((text) => JSON.parse(text) as File & { run: { startedAt: string } })
+      .sort((a, b) => a.run.startedAt.localeCompare(b.run.startedAt));
+    const masked = ['leak', '~/gone.spec.ts', `${REDACTED}-gone.spec.ts`].sort();
+    expect(older?.run.selection.files).toEqual(masked);
+    // Recorded in clear by the first run, which did not redact it yet; masked by the second.
+    expect(older?.run.selection.grepInvert).toEqual([{ source: `${LATE.value}-never`, flags: 'gi', from: 'cli' }]);
+    expect(newer?.run.selection.grepInvert).toEqual([{ source: `${REDACTED}-never`, flags: 'gi', from: 'cli' }]);
+    // Masked differently, so never compared: the safe direction.
+    expect(older?.run.selection.id).not.toBe(newer?.run.selection.id);
+    const embedded = JSON.parse(block(second)) as { selections: Array<{ id: string | null; grepInvert: Array<{ source: string }>; files: string[] }> };
+    expect(embedded.selections).toHaveLength(1);
+    expect(embedded.selections[0]).toMatchObject({ id: older?.run.selection.id, files: masked, grepInvert: [{ source: `${REDACTED}-never` }] });
   });
 
   it('masks a secret running across the cut of an exclusion reason, before the cut', () => {

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { LoupeReport } from '../src/schema/v2.js';
-import { analyzeHistory, decodeHistory, type HistoryAnalysis } from '../src/shared/history.js';
+import { analyzeHistory, decodeHistory, indexHistory, type HistoryAnalysis } from '../src/shared/history.js';
 import { HISTORY_SCENARIOS, historyScenario, type HistoryScenario } from './helpers/history-scenarios.js';
 
 /** The dev server's scenarios (`?history=<name>`) show what their names say. */
@@ -58,14 +58,14 @@ describe('dev history scenarios', () => {
     expect(analysis('version-break').signatureBreak).toEqual({ before: analysis('version-break').history.runs[8]?.startedAt });
   });
 
-  it('current run partial: no delta, test states', () => {
+  it('current run partial, with a selection no earlier run has: no delta, test states', () => {
     const result = analysis('current-partial');
-    expect([result.noDelta, result.statesShown, stateTotal(result) > 0]).toEqual(['current-partial', true, true]);
+    expect([result.noDelta, result.statesShown, stateTotal(result) > 0]).toEqual(['no-earlier-run', true, true]);
   });
 
-  it('a stream of partial runs only, and an ide stream: test states, no delta', () => {
+  it('a stream of runs with one selection, partial: test states and a delta; an ide stream: test states, no delta', () => {
     const partial = analysis('all-partial');
-    expect([partial.noDelta, partial.statesShown, stateTotal(partial) > 0]).toEqual(['current-partial', true, true]);
+    expect([partial.noDelta, partial.delta?.previous.id, partial.statesShown, stateTotal(partial) > 0]).toEqual([null, 'dev-local-19', true, true]);
     const ide = analysis('ide');
     expect([ide.noDelta, ide.statesShown, stateTotal(ide) > 0]).toEqual(['current-ide', true, true]);
   });
@@ -79,5 +79,51 @@ describe('dev history scenarios', () => {
   it('skipped-some: a window shortened to 17 runs, test states and the skipped count', () => {
     const result = analysis('skipped-some');
     expect([result.history.runs.length, result.skipped, result.statesShown, stateTotal(result) > 0]).toEqual([17, 3, true, true]);
+  });
+
+  it('two selections alternating: compared with the previous run of the same selection, the other one flagged', () => {
+    const { report } = historyScenario('two-selections', sample);
+    const result = analysis('two-selections');
+    expect(result.history.selections).toHaveLength(2);
+    // The newest run (19) is a smoke run: skipped.
+    expect(result.delta?.previous.id).toBe('dev-local-18');
+    const regression = (run: number) => run % 2 === 0;
+    expect(result.history.runs.map((run) => run.script)).toEqual(Array.from({ length: 20 }, (_, run) => (regression(run) ? 'regression' : 'smoke')));
+    const { flags } = indexHistory(result.history, report.run.selection.id);
+    expect(flags.map((list) => list.join())).toEqual(Array.from({ length: 20 }, (_, run) => (regression(run) ? '' : 'other-selection')));
+  });
+
+  it('a selection mixed with plain runs: the current plain run compared with the previous plain run', () => {
+    const { report } = historyScenario('selection-and-full', sample);
+    const result = analysis('selection-and-full');
+    expect(result.delta?.previous.id).toBe('dev-local-19');
+    const { flags } = indexHistory(result.history, report.run.selection.id);
+    expect(flags.flatMap((list, run) => (list.includes('other-selection') ? [run] : []))).toEqual([2, 5, 8, 11, 14, 17]);
+  });
+
+  it('files without a selection: never compared at run level, counted at test level', () => {
+    const { report, history } = historyScenario('no-selection', sample);
+    const result = analysis('no-selection');
+    expect(result.history.runs.map((run) => run.sel === null)).toEqual(Array.from({ length: 20 }, (_, run) => run < 12));
+    expect(indexHistory(result.history, report.run.selection.id).flags.slice(0, 12).every((flags) => flags.includes('no-selection'))).toBe(true);
+    expect(result.delta?.previous.id).toBe('dev-local-19');
+    // Every file without a selection: no delta, the same states.
+    if (history === null) throw new Error('no history');
+    const none = analyzeHistory({ ...history, runs: history.runs.map((run) => ({ ...run, sel: null })), selections: [] }, report);
+    expect([none.noDelta, none.statesShown, none.counts]).toEqual(['no-earlier-run', true, result.counts]);
+  });
+
+  it('never comparable runs: flagged in the window, and a timed-out current run has no delta', () => {
+    const { report } = historyScenario('not-comparable', sample);
+    const result = analysis('not-comparable');
+    expect(result.noDelta).toBe('current-not-comparable');
+    expect(result.history.runs.filter((run) => run.nc !== undefined).map((run) => [run.id, run.nc])).toEqual([
+      ['dev-local-4', ['last-failed']],
+      ['dev-local-11', ['interrupted']],
+      ['dev-local-17', ['max-failures']],
+    ]);
+    // They have the plain selection's id: only their reason keeps them out.
+    const { flags } = indexHistory(result.history, report.run.selection.id);
+    expect([4, 11, 17].map((run) => flags[run])).toEqual([['not-comparable'], ['not-comparable'], ['not-comparable']]);
   });
 });

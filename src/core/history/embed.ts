@@ -7,6 +7,7 @@ import {
   type EmbeddedHistory,
   type EmbeddedOtherRun,
   type EmbeddedRun,
+  type EmbeddedSelection,
   type HistoryRun,
   type HistoryRunFile,
   type HistoryTest,
@@ -49,8 +50,13 @@ function notesOf(notes: ReadonlyMap<string, RunNotes>, id: string | null): RunNo
   };
 }
 
-function embeddedRun(file: HistoryRunFile, notes: ReadonlyMap<string, RunNotes>): EmbeddedRun {
+/** A run of the window without `sel`, which `assemble` sets from the runs the budget keeps. */
+type PreparedRun = Omit<EmbeddedRun, 'sel'>;
+
+function embeddedRun(file: HistoryRunFile, notes: ReadonlyMap<string, RunNotes>): PreparedRun {
   const { run } = file;
+  const script = run.selection?.script ?? null;
+  const nc = run.selection?.notComparable ?? [];
   return {
     id: run.id,
     reportRunId: run.reportRunId,
@@ -66,8 +72,17 @@ function embeddedRun(file: HistoryRunFile, notes: ReadonlyMap<string, RunNotes>)
     stats: run.stats,
     projects: run.projects.map((project): [string, number] => [project.name, project.retries]),
     sameSignatures: file.signatureVersion === SIGNATURE_VERSION,
+    ...(script === null ? {} : { script }),
+    ...(nc.length === 0 ? {} : { nc: [...nc] }),
     ...notesOf(notes, run.id),
   };
+}
+
+/** A run's entry of the selections dictionary, and the key that tells entries apart; null for a file without one. */
+function selectionEntry(file: HistoryRunFile): { key: string; value: EmbeddedSelection } | null {
+  if (file.run.selection === undefined) return null;
+  const { script: _script, notComparable: _notComparable, ...value } = file.run.selection;
+  return { key: JSON.stringify(value), value };
 }
 
 /** The signature a cell is compared on: the first error of its first failed attempt. */
@@ -131,6 +146,7 @@ function prepare(report: LoupeReport, read: Pick<HistoryRead, 'runs' | 'others' 
     failures: grid.map((row) => row.map((test) => (failing(test?.o) ? cellFailure(test) : null))),
     sameSignatures: window.map((file) => file.signatureVersion === SIGNATURE_VERSION),
     runs: window.map((file) => embeddedRun(file, options.notes)),
+    selections: window.map(selectionEntry),
     otherRuns: others.map((file): EmbeddedOtherRun => {
       const row = byTest(file);
       return { stream: file.run.stream, id: file.run.id, startedAt: file.run.startedAt, cells: keys.map((testKey) => row.get(testKey)?.o ?? NO_RESULT).join('') };
@@ -186,6 +202,21 @@ function assemble(prepared: Prepared, cuts: Cuts): EmbeddedHistory {
   }
   const cells = codes.join('');
 
+  // The selections of the runs kept only, each once, in the order of their first run.
+  const selections: EmbeddedSelection[] = [];
+  const selectionIndex = new Map<string, number>();
+  const runs = prepared.runs.slice(first).map((run, offset): EmbeddedRun => {
+    const entry = prepared.selections[first + offset];
+    if (entry == null) return { ...run, sel: null };
+    let sel = selectionIndex.get(entry.key);
+    if (sel === undefined) {
+      sel = selections.length;
+      selectionIndex.set(entry.key, sel);
+      selections.push(entry.value);
+    }
+    return { ...run, sel };
+  });
+
   const trimmed: Trimmed = {
     ...(extractsLeftOut ? { extracts: signatures.filter(([, extract]) => extract !== null).length } : {}),
     // The start of the first run that keeps its signatures; every run of the window when none does.
@@ -204,7 +235,8 @@ function assemble(prepared: Prepared, cuts: Cuts): EmbeddedHistory {
     notesFile: options.notesFile,
     notesPath: options.notesPath,
     skipped: read.skipped,
-    runs: prepared.runs.slice(first),
+    runs,
+    selections,
     cells,
     failures,
     failureAttempts: failureAttempts.join(' '),

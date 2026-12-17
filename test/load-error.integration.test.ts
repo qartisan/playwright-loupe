@@ -33,7 +33,8 @@ describe('suite with a spec file that fails to load', () => {
     workDir = mkdtempSync(path.join(tmpdir(), 'loupe-load-error-'));
 
     const outputFolder = path.join(workDir, 'report');
-    const run = playwright(['test', '--config', LOAD_ERROR_CONFIG], { LOUPE_FIXTURE_OUTPUT: outputFolder });
+    // Its own output folder (--output): Playwright empties it at the start of a run, load errors or not.
+    const run = playwright(['test', '--config', LOAD_ERROR_CONFIG, '--output', path.join(workDir, 'results')], { LOUPE_FIXTURE_OUTPUT: outputFolder });
     exitCode = run.status;
     report = readReport(outputFolder, `Exit code ${exitCode}.\n${run.output}`);
 
@@ -41,7 +42,7 @@ describe('suite with a spec file that fails to load', () => {
     /** Runs the suite with the blob reporter, merges the blob and returns the merged report and output. */
     const blobAndMerge = (name: string, env: Record<string, string> = {}): { report: LoupeReport; output: string } => {
       const blobFolder = path.join(workDir, `blob-${name}`);
-      const blob = playwright(['test', '--config', LOAD_ERROR_CONFIG, '--reporter', 'blob'], {
+      const blob = playwright(['test', '--config', LOAD_ERROR_CONFIG, '--reporter', 'blob', '--output', path.join(workDir, `results-${name}`)], {
         ...env,
         PLAYWRIGHT_BLOB_OUTPUT_DIR: blobFolder,
       });

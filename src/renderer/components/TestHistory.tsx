@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { EmbeddedRun } from '../../schema/history-v1.js';
 import type { AttemptStatus, LoupeReport, TestCase } from '../../schema/v2.js';
-import { countsForTests, otherStreams, runFlags, testCells, type HistoryCell, type ResultCode } from '../../shared/history.js';
+import { countsForTests, currentFlags, otherStreams, testCells, type HistoryCell, type ResultCode } from '../../shared/history.js';
 import { formatRunStart } from '../datetime.js';
 import { overlayOpen } from '../layout.js';
 import { formatDuration } from '../format.js';
@@ -72,6 +72,9 @@ function currentCell(report: LoupeReport, test: TestCase, history: ReportHistory
     stats: report.run.stats,
     projects: report.projects.map((project) => [project.name, project.retries]),
     sameSignatures: true,
+    // The current run's selection is the report's (run.selection), not an entry of the block's dictionary.
+    sel: null,
+    ...(report.run.selection.notComparable.length > 0 ? { nc: report.run.selection.notComparable } : {}),
   };
   const code = OUTCOME_CODE[test.outcome];
   const runCounts = countsForTests(run, block.include);
@@ -80,7 +83,7 @@ function currentCell(report: LoupeReport, test: TestCase, history: ReportHistory
     run,
     code,
     attempts: test.attempts.map((attempt) => ATTEMPT_CODE[attempt.status]).join('') || null,
-    flags: runFlags(run),
+    flags: currentFlags(block, report.run.selection),
     runCounts,
     counts: runCounts && code !== 'S',
     // Its errors are in the attempts below: no extract here.
@@ -273,7 +276,7 @@ function Strip({ cells, include, notes, source }: { cells: readonly StripCell[];
               'strip-cell',
               `strip-${cell.code === '-' ? 'none' : cell.code}`,
               cell.runCounts ? '' : 'strip-excluded',
-              cell.runCounts && (cell.flags.includes('partial') || cell.flags.includes('ide')) ? 'strip-flagged' : '',
+              cell.runCounts && cell.flags.some((flag) => flag !== 'excluded') ? 'strip-flagged' : '',
               cell.current ? 'strip-current' : '',
             ];
             return (

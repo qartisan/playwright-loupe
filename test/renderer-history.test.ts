@@ -34,7 +34,7 @@ import type { LoupeReport } from '../src/schema/v2.js';
 
 /** The default notes file, as the block names it. */
 const N = 'loupe.notes.json';
-import { HISTORY_STATES, indexHistory, testCells, type HistoryCell, type HistoryState } from '../src/shared/history.js';
+import { HISTORY_STATES, testCells, type HistoryCell, type HistoryState } from '../src/shared/history.js';
 import { historyScenario, type HistoryScenario } from './helpers/history-scenarios.js';
 
 const sample = JSON.parse(readFileSync(new URL('../src/renderer/dev/sample.json', import.meta.url), 'utf8')) as LoupeReport;
@@ -155,12 +155,13 @@ describe('verdict history texts', () => {
     expect(noDeltaText('current-excluded', { excluded: 'restore', notesExcluded: 'bad merge' }, 'full', N)).toBe(
       'This run is excluded (restore, at launch; bad merge, from loupe.notes.json): it is not compared with earlier runs.',
     );
-    expect(noDeltaText('no-earlier-run', none, 'full', N)).toBe('No earlier full run in this stream to compare with.');
+    expect(noDeltaText('no-earlier-run', none, 'full', N)).toBe('No earlier run with this selection in this stream.');
+    expect(noDeltaText('current-not-comparable', none, 'full', N)).toBe('This run is not compared with earlier runs.');
     expect(noDeltaText('no-earlier-run', none, 'all', N)).toBe('No earlier run in this stream to compare with.');
     expect(noStatesText('first-run', N)).toBe('First run of this stream: nothing to compare yet.');
     expect(noStatesText('all-excluded', N)).toBe("Every earlier run of this stream is excluded (with LOUPE_EXCLUDE or in loupe.notes.json); history.include: 'all' counts them.");
     expect(notesInvalidText(N)).toBe('loupe.notes.json could not be read: its entries are ignored (see the run output).');
-    for (const text of [...(['first-run', 'all-skipped', 'all-excluded'] as const).map((reason) => noStatesText(reason, N)), noDeltaText('current-ide', none, 'full', N), noDeltaText('current-partial', none, 'full', N)]) {
+    for (const text of [...(['first-run', 'all-skipped', 'all-excluded'] as const).map((reason) => noStatesText(reason, N)), noDeltaText('current-ide', none, 'full', N), noDeltaText('current-not-comparable', none, 'full', N)]) {
       expect(text).not.toMatch(/root cause|because of/i);
     }
   });
@@ -173,9 +174,9 @@ describe('verdict history texts', () => {
   });
 
   it('which runs are used, as history.include sets it', () => {
-    expect(whichRunsText('full', N)).toMatch(/^Run comparisons .* use full runs outside the IDE that are not excluded \(with LOUPE_EXCLUDE or in loupe\.notes\.json\)\. A test's history .* except excluded ones\.$/);
+    expect(whichRunsText('full', N)).toMatch(/^Run comparisons .* use runs with this run's test selection, outside the IDE, that are not excluded \(with LOUPE_EXCLUDE or in loupe\.notes\.json\)\. A test's history .* except excluded ones\.$/);
     expect(whichRunsText('all', N)).toMatch(
-      /^Run comparisons .* use every run, partial, excluded \(with LOUPE_EXCLUDE or in loupe\.notes\.json\) and IDE runs included, because history\.include is 'all'\. A test's history .* excluded ones included\.$/,
+      /^Run comparisons .* use every run, other selections, excluded \(with LOUPE_EXCLUDE or in loupe\.notes\.json\) and IDE runs included, because history\.include is 'all'\. A test's history .* excluded ones included\.$/,
     );
   });
 
@@ -207,7 +208,7 @@ describe('the notes file named as configured', () => {
     expect(notesInvalidText(notes)).toBe(`${notes} could not be read: its entries are ignored (see the run output).`);
     expect(noStatesText('all-excluded', notes)).toBe(`Every earlier run of this stream is excluded (with LOUPE_EXCLUDE or in ${notes}); history.include: 'all' counts them.`);
     expect(whichRunsText('full', notes)).toContain(`that are not excluded (with LOUPE_EXCLUDE or in ${notes}).`);
-    expect(whichRunsText('all', notes)).toContain(`partial, excluded (with LOUPE_EXCLUDE or in ${notes}) and IDE runs included`);
+    expect(whichRunsText('all', notes)).toContain(`other selections, excluded (with LOUPE_EXCLUDE or in ${notes}) and IDE runs included`);
     expect(exclusionReasons({ excluded: 'restore', notesExcluded: 'VPN' }, notes)).toBe(`restore, at launch; VPN, from ${notes}`);
   });
 
@@ -233,10 +234,11 @@ describe('test detail texts', () => {
     expect(cellName(cell({ run: excluded, flags: ['excluded'], runCounts: false, counts: false }), 'd')).toBe('d, CI, failed, Timeout, excluded');
     // Excluded, at any include: the word is a fact of the run, how it is used is in its details.
     expect(cellName(cell({ run: excluded, flags: ['excluded'], runCounts: true }), 'd')).toBe('d, CI, failed, Timeout, excluded');
-    const partial = { ...run, scopeReasons: ['grep'] };
-    expect(cellName(cell({ run: partial, flags: ['partial'] }), 'd')).toBe('d, CI, failed, Timeout, partial');
+    expect(cellName(cell({ flags: ['other-selection'] }), 'd')).toBe('d, CI, failed, Timeout, other selection');
+    expect(cellName(cell({ flags: ['no-selection'] }), 'd')).toBe('d, CI, failed, Timeout, no selection');
+    expect(cellName(cell({ flags: ['not-comparable', 'other-selection'] }), 'd')).toBe('d, CI, failed, Timeout, not compared, other selection');
     // An IDE run says so by its origin, with no more word.
-    expect(cellName(cell({ run: { ...run, origin: 'ide' }, flags: ['ide', 'partial'] }), 'd')).toBe('d, IDE, failed, Timeout, partial');
+    expect(cellName(cell({ run: { ...run, origin: 'ide' }, flags: ['ide', 'other-selection'] }), 'd')).toBe('d, IDE, failed, Timeout, other selection');
     expect(cellName(cell({ run: { ...run, origin: 'ide' }, flags: ['ide'] }), 'd')).toBe('d, IDE, failed, Timeout');
     expect(cellName(cell({ run: { ...run, note: 'after the refactor' } }), 'd')).toBe('d, CI, failed, Timeout');
   });
@@ -245,14 +247,17 @@ describe('test detail texts', () => {
     expect(cellUse(cell(), 'full', N)).toBeNull();
     expect(cellUse(cell(), 'all', N)).toBeNull();
     const partial = { ...run, scopeReasons: ['grep', 'project'] };
-    expect(cellUse(cell({ run: partial, flags: ['partial'] }), 'full', N)).toBe("Partial run (grep, project): used in this test's history, not in run comparisons");
+    expect(cellUse(cell({ run: partial, flags: ['other-selection'] }), 'full', N)).toBe("Run with another test selection: used in this test's history, not in run comparisons");
+    expect(cellUse(cell({ flags: ['no-selection'] }), 'full', N)).toBe("Run recorded without its test selection: used in this test's history, not in run comparisons");
+    const lastFailed = { ...run, nc: ['last-failed'] };
+    expect(cellUse(cell({ run: lastFailed, flags: ['not-comparable'] }), 'full', N)).toBe("Run never compared (last-failed): used in this test's history, not in run comparisons");
     expect(cellUse(cell({ flags: ['ide'] }), 'full', N)).toBe("Run from the IDE: used in this test's history, not in run comparisons");
-    expect(cellUse(cell({ run: partial, flags: ['ide', 'partial'] }), 'full', N)).toBe("Partial run from the IDE (grep, project): used in this test's history, not in run comparisons");
+    expect(cellUse(cell({ run: partial, flags: ['ide', 'other-selection'] }), 'full', N)).toBe("Run from the IDE: used in this test's history, not in run comparisons");
     expect(cellUse(cell({ run: { ...run, excluded: 'x' }, flags: ['excluded'], runCounts: false }), 'full', N)).toBe("Excluded run (x): not used in this test's history");
     expect(cellUse(cell({ run: { ...run, excluded: 'x' }, flags: ['excluded'], runCounts: true }), 'all', N)).toBe("Excluded run (x): used, because history.include is 'all'");
     // With include: 'all', run comparisons use partial and IDE runs too.
     expect(cellUse(cell({ flags: ['ide'] }), 'all', N)).toBe("Run from the IDE: used, because history.include is 'all'");
-    for (const flags of [['ide'], ['partial']] as const) expect(cellUse(cell({ run: partial, flags: [...flags] }), 'full', N)).not.toMatch(/not used/);
+    for (const flags of [['ide'], ['other-selection'], ['no-selection'], ['not-comparable']] as const) expect(cellUse(cell({ run: partial, flags: [...flags] }), 'full', N)).not.toMatch(/not used/);
   });
 
   it('an exclusion says where it comes from: the launch wording unchanged, the file named, both with their sources', () => {
@@ -389,7 +394,7 @@ describe('what the report left out to stay small', () => {
     // The extracts, then the errors of every run but the newest few: the boundary is the start of a run of the window.
     expect(block.trimmed).toEqual({ extracts: 0, signaturesBefore: expect.any(String) });
     expect(block.runs.slice(1).map((run) => run.startedAt)).toContain(before);
-    const index = indexHistory(block);
+    const { index } = history;
     let leftOut = 0;
     for (let test = 0; test < 200; test++) {
       for (const cell of testCells(block, index, test)) {

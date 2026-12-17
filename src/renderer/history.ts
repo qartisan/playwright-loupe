@@ -45,11 +45,12 @@ export function loadHistory(text: string | null | undefined, report: LoupeReport
   const block = decodeHistory(value, report.tests.length);
   if (block === null) return null;
   const analysis = analyzeHistory(block, report);
+  const selection = report.run.selection.id;
   return {
     analysis,
     byTest: new Map(report.tests.map((test, index) => [test, analysis.tests[index] as TestHistory])),
     rows: new Map(report.tests.map((test, index) => [test, index])),
-    index: indexHistory(block),
+    index: indexHistory(block, selection),
   };
 }
 
@@ -212,10 +213,10 @@ export function noDeltaText(reason: NoDeltaReason, current: Exclusion, include: 
       return `This run is excluded (${exclusionReasons(current, notes)}): it is not compared with earlier runs.`;
     case 'current-ide':
       return 'This run comes from the IDE (VS Code extension, UI or watch mode): it is not compared with earlier runs.';
-    case 'current-partial':
-      return 'This run is partial: it is not compared with earlier runs.';
+    case 'current-not-comparable':
+      return 'This run is not compared with earlier runs.';
     case 'no-earlier-run':
-      return include === 'all' ? 'No earlier run in this stream to compare with.' : 'No earlier full run in this stream to compare with.';
+      return include === 'all' ? 'No earlier run in this stream to compare with.' : 'No earlier run with this selection in this stream.';
   }
 }
 
@@ -244,31 +245,43 @@ function failureWord(cell: Pick<HistoryCell, 'attempts' | 'failure'>): string | 
 
 /**
  * How a run drawn apart is used, in one sentence; null for an ordinary run
- * (full, not excluded, outside the IDE). Run comparisons (the verdict delta)
- * use only ordinary runs, a test's history every run but excluded ones;
- * `history.include: 'all'` uses every run for both.
+ * (the current run's selection, not excluded, outside the IDE). Run comparisons
+ * (the verdict delta) use only ordinary runs, a test's history every run but
+ * excluded ones; `history.include: 'all'` uses every run for both.
  */
 export function cellUse(cell: Pick<HistoryCell, 'run' | 'flags'>, include: 'full' | 'all', notes: string | null): string | null {
   const { run, flags } = cell;
   const all = "used, because history.include is 'all'";
   if (flags.includes('excluded')) return `Excluded run (${exclusionReasons(run, notes)}): ${include === 'all' ? all : "not used in this test's history"}`;
-  const partial = flags.includes('partial');
-  const ide = flags.includes('ide');
-  if (!partial && !ide) return null;
-  const reasons = partial && run.scopeReasons.length > 0 ? ` (${run.scopeReasons.join(', ')})` : '';
-  const subject = partial ? `Partial run${ide ? ' from the IDE' : ''}${reasons}` : 'Run from the IDE';
+  const subject = flags.includes('ide')
+    ? 'Run from the IDE'
+    : flags.includes('not-comparable')
+      ? `Run never compared (${(run.nc ?? []).join(', ')})`
+      : flags.includes('no-selection')
+        ? 'Run recorded without its test selection'
+        : flags.includes('other-selection')
+          ? 'Run with another test selection'
+          : null;
+  if (subject === null) return null;
   return `${subject}: ${include === 'all' ? all : "used in this test's history, not in run comparisons"}`;
 }
 
 /**
  * The accessible name of a strip cell, short: "21 Oct 2026, 18:45, CI, failed, Timeout", then one word when the
- * run is drawn apart: "excluded", "partial" (an IDE run already says "IDE" as its origin). Never a reason or a
+ * run is drawn apart: "excluded", "other selection" (an IDE run already says "IDE" as its origin). Never a reason or a
  * note: they are in the selected run's details, read as page content. `date` is the run's start as the report
  * formats it.
  */
+const APART = [
+  ['excluded', 'excluded'],
+  ['not-comparable', 'not compared'],
+  ['no-selection', 'no selection'],
+  ['other-selection', 'other selection'],
+] as const;
+
 export function cellName(cell: Pick<HistoryCell, 'run' | 'code' | 'attempts' | 'failure' | 'flags'>, date: string): string {
   const failure = cell.code === 'F' || cell.code === 'K' ? failureWord(cell) : null;
-  const apart = (['excluded', 'partial'] as const).filter((flag) => cell.flags.includes(flag));
+  const apart = APART.filter(([flag]) => cell.flags.includes(flag)).map(([, word]) => word);
   return [date, ORIGIN_TEXT[cell.run.origin], RESULT_TEXT[cell.code], ...(failure ? [failure] : []), ...apart].join(', ');
 }
 
@@ -357,8 +370,8 @@ export function countersText(counters: Counters, retries: boolean): string {
 /** Which runs each level uses, as `history.include` sets it: the "Which runs are used" paragraph of HistoryHelp. */
 export function whichRunsText(include: 'full' | 'all', notes: string | null): string {
   return include === 'full'
-    ? `Run comparisons (the change since the previous run) use full runs outside the IDE that are not ${excludedBy(notes)}. A test's history (its state, counters and strip) uses every run where it ran, except excluded ones.`
-    : `Run comparisons (the change since the previous run) use every run, partial, ${excludedBy(notes)} and IDE runs included, because history.include is 'all'. A test's history (its state, counters and strip) uses every run where it ran, excluded ones included.`;
+    ? `Run comparisons (the change since the previous run) use runs with this run's test selection, outside the IDE, that are not ${excludedBy(notes)}. A test's history (its state, counters and strip) uses every run where it ran, except excluded ones.`
+    : `Run comparisons (the change since the previous run) use every run, other selections, ${excludedBy(notes)} and IDE runs included, because history.include is 'all'. A test's history (its state, counters and strip) uses every run where it ran, excluded ones included.`;
 }
 
 /** The state of a test in its detail, after its name, with its N for a new failure: "no failure in its last 7 runs in this stream". */

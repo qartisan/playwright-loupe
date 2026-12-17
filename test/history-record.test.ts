@@ -302,6 +302,8 @@ describe('the run file', () => {
         stream: { environment: 'staging', origin: 'local' },
         scope: 'full',
         scopeReasons: [],
+        // The report's selection, as it is: already masked, with its id.
+        selection: report(tests).run.selection,
         merged: false,
         excluded: null,
         ciProvider: null,

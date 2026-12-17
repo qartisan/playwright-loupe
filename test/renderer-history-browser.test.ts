@@ -382,10 +382,10 @@ describe('history on the Overview and in the filters (file://)', { timeout: 60_0
     await tests.close();
   });
 
-  it('a partial current run: why there is no delta, and the states', async () => {
+  it('a current run with a selection no earlier run has: why there is no delta, and the states', async () => {
     const page = await open('current-partial', '#/');
     expect(await zone(page).locator('.history-delta').count()).toBe(0);
-    expect(await zone(page).locator('.history-note').first().innerText()).toBe('This run is partial: it is not compared with earlier runs.');
+    expect(await zone(page).locator('.history-note').first().innerText()).toBe('No earlier run with this selection in this stream.');
     expect(await zone(page).locator('.history-state').count()).toBe(HISTORY_STATES.length);
     await page.close();
   });
@@ -649,11 +649,11 @@ describe('history on the Overview and in the filters (file://)', { timeout: 60_0
       await page.close();
     });
 
-    it('an excluded run is drawn hollow, a partial or IDE run flagged; names say "excluded" or "partial", the details say how the run is used', async () => {
+    it('an excluded run is drawn hollow, a run of another selection or from the IDE flagged; names say "excluded" or "other selection", the details say how the run is used', async () => {
       const page = await open('normal', testHash(failing));
       for (const [index, use, flagged, word] of [
         [9, "Excluded run (staging database restored during the run): not used in this test's history", false, ', excluded'],
-        [5, "Partial run (grep): used in this test's history, not in run comparisons", true, ', partial'],
+        [5, "Run with another test selection: used in this test's history, not in run comparisons", true, ', other selection'],
         [13, "Run from the IDE: used in this test's history, not in run comparisons", true, ''],
       ] as const) {
         const cell = cells(page).nth(index);

@@ -7,7 +7,7 @@ import { DEFAULT_RENDERER_SETTINGS, injectData, injectHistory, injectSettings, s
 import type { EmbeddedHistory, HistoryRunFile, HistoryTest, RunNotes } from '../src/schema/history-v1.js';
 import type { LoupeReport } from '../src/schema/v2.js';
 import { ROOT, assertBuilt } from './helpers/fixtures.js';
-import { NO_NOTES, makeRunFile } from './helpers/history.js';
+import { NO_NOTES, makeRunFile, makeSelection } from './helpers/history.js';
 import { type SimulatedWindow, WINDOWS, perfSampleReport, random, realisticReport } from './helpers/history-sim.js';
 
 /** Brief 24, decision 8: the embedded history of a realistic 5,000-test run stays under 40 kB gzip. */
@@ -109,8 +109,11 @@ function expectTrimmedMatches(whole: EmbeddedHistory, value: EmbeddedHistory): v
   const trimmed = value.trimmed ?? {};
   const { trimmed: _, ...rest } = value;
   const left = { runs: trimmed.runs ?? 0, streams: trimmed.streams ?? 0 };
-  // Runs and other streams: the newest kept, whole.
-  expect(value.runs).toEqual(whole.runs.slice(left.runs));
+  // Runs and other streams: the newest kept, whole, each with the same selection (its index may change).
+  const resolved = (block: EmbeddedHistory) => block.runs.map((run) => ({ ...run, sel: run.sel === null ? null : block.selections[run.sel] }));
+  expect(resolved(value)).toEqual(resolved(whole).slice(left.runs));
+  // The selections dictionary holds only what a kept run points to.
+  expect(new Set(value.runs.flatMap((run) => (run.sel === null ? [] : [run.sel]))).size).toBe(value.selections.length);
   expect(value.others).toEqual(whole.others.slice(0, whole.others.length - left.streams));
   expect([rest.v, rest.include, rest.current, rest.skipped, rest.notesFile, rest.notesPath]).toEqual([whole.v, whole.include, whole.current, whole.skipped, whole.notesFile, whole.notesPath]);
   // Cells: statuses unchanged; signatures only for runs started from signaturesBefore; extracts only the first ones.
@@ -222,7 +225,13 @@ describe('the byte budget of the embedded history: the larger of 40 kB and 8 B p
     const day = 24 * 60 * 60 * 1000;
     const window = Array.from({ length: runs }, (_, k) =>
       makeRunFile(
-        { id: `run-${k}`, startedAt: new Date(Date.UTC(2026, 10, 1) - k * day).toISOString(), projects: Array.from({ length: projects }, () => ({ name: hex(12), retries: 0 })) },
+        {
+          id: `run-${k}`,
+          startedAt: new Date(Date.UTC(2026, 10, 1) - k * day).toISOString(),
+          projects: Array.from({ length: projects }, () => ({ name: hex(12), retries: 0 })),
+          // The oldest runs, which the budget leaves out, have a selection of their own.
+          ...(k >= runs - 4 ? { selection: makeSelection({ grep: [{ source: '@old', flags: 'gi', from: 'cli' }] }) } : {}),
+        },
         report.tests.map((test): HistoryTest => ({ id: test.id, ...(test.repeatEachIndex !== 0 ? { r: test.repeatEachIndex } : {}), t: [test.title], o: 'F', d: 1, a: 'FF', f: [{ i: 0, sig: [hex(12)], cat: null, x: hex(300), at: null }] })),
       ),
     );
@@ -241,6 +250,8 @@ describe('the byte budget of the embedded history: the larger of 40 kB and 8 B p
     // Every signature left out: the date is the current run's start, as no run of the window keeps any, and the
     // dictionary is empty, so no entry is missing its extract.
     expect(value.trimmed).toEqual({ signaturesBefore: args[0].run.startedAt, streams: 100, runs: 8 });
+    // The selection of the runs left out is left out of the dictionary too.
+    expect([whole.selections.length, value.selections.length]).toEqual([2, 1]);
     expect(value.signatures).toEqual([]);
     expect(value.runs.length).toBeGreaterThan(1);
     expectTrimmedMatches(whole, value);

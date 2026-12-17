@@ -7,7 +7,9 @@ import type { ResolvedHistory } from '../src/config/types.js';
 import { MAX_RUN_FILE_BYTES, WINDOW_RUNS, createReplay, decodeRunFile, listRunFiles, parseRunFile, readHistory, selectWindow, windowOfStream } from '../src/core/history/read.js';
 import { runIdentity } from '../src/core/history/record.js';
 import { parseRunFileName, runFileName, streamHash } from '../src/core/history/runFile.js';
-import { daysAgo, makeRunFile, putRunFile, readRunFile } from './helpers/history.js';
+import { MAX_SCRIPT } from '../src/core/selection.js';
+import { REDACTED } from '../src/shared/redaction.js';
+import { daysAgo, makeRunFile, makeSelection, putRunFile, readRunFile } from './helpers/history.js';
 
 const NOW = Date.parse('2026-11-11T12:00:00.000Z');
 const A = { environment: 'staging', origin: 'ci' };
@@ -54,6 +56,14 @@ describe('parseRunFile', () => {
     expect(parseRunFile(JSON.stringify({ ...file, later: { key: 1 } }))).toMatchObject({ run: file.run });
   });
 
+  it('reads a file without a selection (written before selections), and one with', () => {
+    const { selection, ...bare } = file.run;
+    expect(selection?.id).toMatch(/^[0-9a-f]{16}$/);
+    expect(parseRunFile(JSON.stringify({ ...file, run: bare }))).toEqual({ ...file, run: bare });
+    // A key added to the selection later is read as before.
+    expect(parseRunFile(JSON.stringify({ ...file, run: { ...file.run, selection: { ...selection, later: 1 } } }))).toMatchObject({ run: { selection } });
+  });
+
   it('keeps a file of another signature version: statuses still compare', () => {
     expect(parseRunFile(JSON.stringify({ ...file, signatureVersion: 5 }))).toMatchObject({ signatureVersion: 5 });
   });
@@ -73,6 +83,11 @@ describe('parseRunFile', () => {
     ['a run without projects', JSON.stringify({ ...file, run: { ...file.run, projects: undefined } })],
     ['a project without retries', JSON.stringify({ ...file, run: { ...file.run, projects: [{ name: 'p' }] } })],
     ['a run without git', JSON.stringify({ ...file, run: { ...file.run, git: undefined } })],
+    ['a selection that is not an object', JSON.stringify({ ...file, run: { ...file.run, selection: 'abc' } })],
+    ['a selection without its reasons', JSON.stringify({ ...file, run: { ...file.run, selection: { ...file.run.selection, notComparable: undefined } } })],
+    ['a selection id that is a number', JSON.stringify({ ...file, run: { ...file.run, selection: { ...file.run.selection, id: 12 } } })],
+    ['a selection grep without flags', JSON.stringify({ ...file, run: { ...file.run, selection: { ...file.run.selection, grep: [{ source: 'x', from: 'cli' }] } } })],
+    ['a selection shard without total', JSON.stringify({ ...file, run: { ...file.run, selection: { ...file.run.selection, shard: { current: 1 } } } })],
   ])('%s is corrupt', (_label, text) => {
     expect(parseRunFile(text)).toBe('corrupt');
   });
@@ -226,6 +241,32 @@ describe('redaction replayed on read', () => {
     expect(out).not.toContain('replay-canary');
     // The file itself is never rewritten.
     expect(readRunFile(path.join(dir, 'runs', readdirSync(path.join(dir, 'runs'))[0] as string))).toContain(SECRET);
+  });
+
+  it('masks them in every text of the selection, the script label cut short at its end included; the id stays as written', async () => {
+    const home = path.join(HOME, 'project', 'tests', 'a.spec.ts');
+    const selection = makeSelection({
+      projects: [`app-${SECRET}`],
+      grep: [{ source: `@${SECRET}`, flags: 'gi', from: 'cli' }],
+      grepInvert: [{ source: SECRET, flags: '', from: 'config' }],
+      files: [home, `tests/${SECRET}`],
+      testList: home,
+      testListInvert: `${SECRET}.txt`,
+      browser: SECRET,
+      config: `${SECRET}.config.ts`,
+      unknownOptions: [`--${SECRET}`],
+      // Cut when written: the end of the value only partly there.
+      script: `${'x'.repeat(MAX_SCRIPT - 1 - 8)}${SECRET.slice(0, 8)}…`,
+    });
+    putRunFile(dir, makeRunFile({ id: 'r', stream: A, selection }));
+    const read = await readHistory(dir, streamHash(A), createReplay({ mode: 'extend', patterns: [], values: [SECRET] }, HOME));
+    const replayed = read.runs[0]?.run.selection;
+    const out = JSON.stringify(replayed);
+    expect(out).not.toContain(SECRET.slice(0, 8));
+    expect(out).not.toContain('replay-canary');
+    expect(replayed?.grep[0]?.source).toBe(`@${REDACTED}`);
+    expect(replayed?.script?.endsWith(`${REDACTED}…`)).toBe(true);
+    expect(replayed?.id).toBe(selection.id);
   });
 });
 

@@ -6,7 +6,8 @@ import type { LoupeReporterOptions } from '../src/config/index.js';
 // fixture suite still runs. Also used as the merge-reports config for its blobs.
 // LOUPE_FIXTURE_TAG sets the config `tag`, which merge-reports adds as a
 // `(<tag>) ` prefix to the run errors of the blob. The category rule is anchored
-// with ^ to check that it matches the error merged or not.
+// with ^ to check that it matches the error merged or not. LOUPE_FIXTURE_RESULTS
+// sets the output folder, for the test server, which has no --output.
 
 const loupeOptions: LoupeReporterOptions = {
   title: 'Loupe load-error fixture',
@@ -19,4 +20,5 @@ export default defineConfig({
   reporter: [['../dist/index.js', loupeOptions]],
   projects: [{ name: 'chromium-a' }, { name: 'chromium-b' }],
   ...(process.env['LOUPE_FIXTURE_TAG'] ? { tag: process.env['LOUPE_FIXTURE_TAG'] } : {}),
+  ...(process.env['LOUPE_FIXTURE_RESULTS'] ? { outputDir: process.env['LOUPE_FIXTURE_RESULTS'] } : {}),
 });
