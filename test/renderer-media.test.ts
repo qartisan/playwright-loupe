@@ -12,7 +12,7 @@ import {
   viewerItems,
   type ComparisonSet,
 } from '../src/renderer/detail/media.js';
-import type { Attachment, ComparisonRole } from '../src/schema/v1.js';
+import type { Attachment, ComparisonRole } from '../src/schema/v2.js';
 
 function file(name: string, contentType: string, fields: Partial<Attachment> = {}): Attachment {
   const kind = contentType.startsWith('image/') ? 'screenshot' : contentType.startsWith('video/') ? 'video' : name === 'trace' ? 'trace' : 'text';

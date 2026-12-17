@@ -1,5 +1,5 @@
 // Writes the renderer's dev sample (src/renderer/dev/sample.json) from a real
-// run of the fixture suite, so the Vite dev server runs on schema v1 data.
+// run of the fixture suite, so the Vite dev server runs on schema v2 data.
 //
 // The run uses fixtures/sample.config.ts (the main suite plus an intentional
 // global teardown failure) and `--grep-invert` (which also skips the slow
@@ -36,7 +36,7 @@ if (!existsSync(source)) {
 
 const report = JSON.parse(readFileSync(source, 'utf8'));
 const problems = [];
-if (report.schemaVersion !== 1) problems.push(`schemaVersion is ${report.schemaVersion}, expected 1`);
+if (report.schemaVersion !== 2) problems.push(`schemaVersion is ${report.schemaVersion}, expected 2`);
 for (const expected of ['passed', 'failed', 'flaky', 'skipped']) {
   if (!report.tests.some((test) => test.outcome === expected)) problems.push(`no ${expected} test`);
 }

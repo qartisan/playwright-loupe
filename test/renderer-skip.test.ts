@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NOT_RUN_EXPLANATION, skipDescription, skipLabel, skipReason } from '../src/renderer/skip.js';
-import type { Annotation, Attempt, AttemptStatus, TestCase } from '../src/schema/v1.js';
+import type { Annotation, Attempt, AttemptStatus, TestCase } from '../src/schema/v2.js';
 
 /**
  * skipReason on the cases of the brief 10s inventory (Playwright 1.52 and

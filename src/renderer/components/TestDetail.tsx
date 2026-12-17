@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { Attachment, LoupeError, Output, Step } from '../../schema/v1.js';
+import type { Attachment, LoupeError, Output, Step } from '../../schema/v2.js';
 import type { ErrorGroup } from '../dashboard.js';
 import { NO_CATEGORY } from '../dashboard.js';
 import { SECONDARY_LABEL } from '../secondary.js';

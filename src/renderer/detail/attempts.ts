@@ -1,4 +1,4 @@
-import type { Attempt, TestCase } from '../../schema/v1.js';
+import type { Attempt, TestCase } from '../../schema/v2.js';
 import { isFailingAttempt } from '../dashboard.js';
 
 /**

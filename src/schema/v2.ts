@@ -1,19 +1,21 @@
 /**
- * Loupe JSON report — schema v1. This file is the source of truth for the
- * public contract; `docs/schema/report-v1.schema.json` mirrors it and
- * `docs/schema/v1.md` documents every field and rule.
+ * Loupe JSON report — schema v2. This file is the source of truth for the
+ * public contract; `docs/schema/report-v2.schema.json` mirrors it and
+ * `docs/schema/v2.md` documents every field and rule. v2 is v1 plus
+ * `Run.selection` (see "Changes from v1" in `docs/schema/v2.md`); v1 is
+ * documented in the 0.3.x releases.
  *
  * Any change to the shape below requires a new `schemaVersion` (see the
- * versioning policy in `docs/schema/v1.md`). Before the first npm
- * publication, v1 was amended in place (`Run.errors`,
- * `DimensionDefinition.values`); after it, shape changes need a new version.
+ * versioning policy in `docs/schema/v2.md`). v2 is not published until
+ * 0.4.0: until then it may be amended in place, as v1 was before its first
+ * publication; after it, shape changes need a new version.
  *
  * Enumerations are declared as runtime constants so the JSON Schema test can
  * check that both sides list the same values. Kept free of Node imports so the
  * renderer can import it too.
  */
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const RUN_STATUSES = ['passed', 'failed', 'timedout', 'interrupted'] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
@@ -36,8 +38,16 @@ export type ComparisonRole = (typeof COMPARISON_ROLES)[number];
 export const DIMENSION_SOURCES = ['tag', 'annotation'] as const;
 export type DimensionSource = (typeof DIMENSION_SOURCES)[number];
 
+/** Where a selection is read from: the `playwright test` command line, the blobs of `merge-reports`, or nothing readable. */
+export const SELECTION_SOURCES = ['command', 'merge', 'unknown'] as const;
+export type SelectionSource = (typeof SELECTION_SOURCES)[number];
+
+/** Where a grep pattern comes from: the command line, or the config's top-level `grep` / `grepInvert`. */
+export const PATTERN_ORIGINS = ['cli', 'config'] as const;
+export type PatternOrigin = (typeof PATTERN_ORIGINS)[number];
+
 export interface LoupeReport {
-  schemaVersion: 1;
+  schemaVersion: 2;
   generator: { name: 'playwright-loupe'; version: string };
   run: Run;
   projects: Project[];
@@ -58,6 +68,8 @@ export interface Run {
   scope: RunScope;
   /** Why the run was considered partial, e.g. ['grep', 'file-filter']. Empty when full. */
   scopeReasons: string[];
+  /** What chose the tests of the run: two runs are compared at run level only when their selections have the same id. */
+  selection: Selection;
   playwrightVersion: string;
   workers: number;
   shard: { current: number; total: number } | null;
@@ -236,4 +248,46 @@ export interface DimensionDefinition {
   key: string;
   /** Expected values declared in the config; null when not declared. */
   values: string[] | null;
+}
+
+/** A grep pattern of a selection, as Playwright compiles it. */
+export interface SelectionPattern {
+  source: string;
+  flags: string;
+  /** `cli` applies to the projects requested (not to their dependencies); `config` to every project. */
+  from: PatternOrigin;
+}
+
+/**
+ * What chose the tests of a run, normalised so the same command gives the same selection on every machine and OS
+ * (`src/core/selection.ts`). Every text is masked like the rest of the report.
+ */
+export interface Selection {
+  /** First 16 hex characters of the sha256 of the normalised, masked selection; null when the selection is unknown. */
+  id: string | null;
+  source: SelectionSource;
+  /** The requested projects, sorted, without those another requested one runs as a dependency; null: every default project. */
+  projects: string[] | null;
+  /** `--no-deps`, when it changes what runs. */
+  noDeps: boolean;
+  grep: SelectionPattern[];
+  grepInvert: SelectionPattern[];
+  /** File filters, sorted: existing paths relative to the config folder with `/`, other filters as written. */
+  files: string[];
+  testList: string | null;
+  testListInvert: string | null;
+  /** `--browser`; null without it. */
+  browser: string | null;
+  /** Null when 1. */
+  repeatEach: number | null;
+  /** The shard of a run written by one shard; null otherwise (a merged run included). */
+  shard: { current: number; total: number } | null;
+  /** The config file's name, without its folder; null without a config file, and for a merged run. */
+  config: string | null;
+  /** Options of `playwright test` this Loupe does not know, by name. */
+  unknownOptions: string[];
+  /** The npm script that started the run (`npm_lifecycle_event`, never `npx`): a label, never part of the id. */
+  script: string | null;
+  /** Why the run is never compared at run level, whatever its id; empty when it can be. An open list, like `scopeReasons`. */
+  notComparable: string[];
 }

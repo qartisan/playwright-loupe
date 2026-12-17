@@ -1,5 +1,5 @@
-import { OUTCOMES } from '../schema/v1.js';
-import type { Attempt, DimensionDefinition, LoupeError, LoupeReport, Outcome, Project, Stats, TestCase } from '../schema/v1.js';
+import { OUTCOMES } from '../schema/v2.js';
+import type { Attempt, DimensionDefinition, LoupeError, LoupeReport, Outcome, Project, Stats, TestCase } from '../schema/v2.js';
 import { dimensionValues } from '../shared/tags.js';
 import { passRate } from '../shared/stats.js';
 import { isSecondaryError } from './secondary.js';
@@ -13,7 +13,7 @@ import { skipReason, type SkipReason } from './skip.js';
 /** Label used when an error has no category (`null` is reserved in v1). */
 export const NO_CATEGORY = 'Uncategorized';
 
-/** A failing attempt: neither the expected status nor skipped (docs/schema/v1.md, TestCase). */
+/** A failing attempt: neither the expected status nor skipped (docs/schema/v2.md, TestCase). */
 export function isFailingAttempt(test: TestCase, attempt: Attempt): boolean {
   return attempt.status !== test.expectedStatus && attempt.status !== 'skipped';
 }

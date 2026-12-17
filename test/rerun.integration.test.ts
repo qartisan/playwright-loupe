@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rerunCommand } from '../src/renderer/detail/rerun.js';
 import { REDACTED } from '../src/shared/redaction.js';
-import type { LoupeReport, TestCase } from '../src/schema/v1.js';
+import type { LoupeReport, TestCase } from '../src/schema/v2.js';
 import { REAL_TILDE, TILDE_NEIGHBOUR, WSL_TITLE, WSL_TITLE_WRITTEN, expectedFor, keyOf } from '../fixtures/helpers/rerun-expected.js';
 import { FIXTURE_SECRET } from '../fixtures/redaction-values.js';
 import { FIXTURE_CONFIG, RERUN_CONFIG, ROOT, assertBuilt, pasteInShell, playwright, readReport } from './helpers/fixtures.js';

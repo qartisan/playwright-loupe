@@ -1,4 +1,4 @@
-import type { LoupeReport, Output } from '../schema/v1.js';
+import type { LoupeReport, Output } from '../schema/v2.js';
 import { stripAnsi } from './signature.js';
 
 /** Maximum stdout or stderr kept per attempt, in UTF-16 code units, after ANSI stripping and masking. */

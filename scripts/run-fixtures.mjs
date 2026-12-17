@@ -3,7 +3,7 @@
 // Playwright exits with code 1 for test failures but also for config or
 // reporter errors, so the exit code alone cannot tell "intended failures" from
 // "broken pipeline". This script accepts exit code 1 only when the Loupe
-// reporter wrote a fresh schema v1 report in which:
+// reporter wrote a fresh schema v2 report in which:
 //   - passed, failed, flaky and skipped tests are all present;
 //   - every failed or flaky test is marked "(intentional)" in its title;
 //   - there is no run error (load error, global setup failure, ...).
@@ -35,7 +35,7 @@ const report = JSON.parse(readFileSync(reportFile, 'utf8'));
 const problems = [];
 
 if (status !== 1) problems.push(`Playwright exit code is ${status}, expected 1`);
-if (report.schemaVersion !== 1) problems.push(`schemaVersion is ${report.schemaVersion}, expected 1`);
+if (report.schemaVersion !== 2) problems.push(`schemaVersion is ${report.schemaVersion}, expected 2`);
 for (const expected of ['passed', 'failed', 'flaky', 'skipped']) {
   if (!report.tests.some((test) => test.outcome === expected)) problems.push(`no ${expected} test`);
 }

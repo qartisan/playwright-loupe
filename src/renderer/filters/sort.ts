@@ -1,4 +1,4 @@
-import type { Outcome, TestCase } from '../../schema/v1.js';
+import type { Outcome, TestCase } from '../../schema/v2.js';
 import { shownCategories } from './match.js';
 import type { Sort, SortColumn, SortDirection, SortKey } from './url.js';
 

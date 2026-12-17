@@ -1,6 +1,6 @@
 /**
  * Highlighting of error messages and code snippets. The report keeps them
- * without ANSI codes (docs/schema/v1.md, LoupeError), so Playwright's colors
+ * without ANSI codes (docs/schema/v2.md, LoupeError), so Playwright's colors
  * are rebuilt from the text, for the patterns Playwright actually prints:
  *
  * - label lines at the start of a line: `Expected: "Wrong heading"`,

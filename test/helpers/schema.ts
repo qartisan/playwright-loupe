@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 
-export const SCHEMA_FILE = new URL('../../docs/schema/report-v1.schema.json', import.meta.url);
+export const SCHEMA_FILE = new URL('../../docs/schema/report-v2.schema.json', import.meta.url);
 
 /** The published JSON Schema, parsed. */
 export const schema = JSON.parse(readFileSync(SCHEMA_FILE, 'utf8')) as Record<string, unknown>;

@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_RENDERER_SETTINGS, injectData, injectSettings, type RendererSettings } from '../src/core/inject.js';
 import { errorGroups, rankGroups } from '../src/renderer/dashboard.js';
 import { rerunCommand } from '../src/renderer/detail/rerun.js';
-import type { LoupeReport, TestCase } from '../src/schema/v1.js';
+import type { LoupeReport, TestCase } from '../src/schema/v2.js';
 import { ROOT, assertBuilt, isMissingAttachmentFile } from './helpers/fixtures.js';
 
 /**

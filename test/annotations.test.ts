@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Annotation } from '../src/schema/v1.js';
+import type { Annotation } from '../src/schema/v2.js';
 import { mergeAnnotations } from '../src/shared/annotations.js';
 
 const bug: Annotation = { type: 'bug', description: 'BUG-1' };

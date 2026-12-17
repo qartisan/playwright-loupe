@@ -3,7 +3,7 @@ import { categoryCounts, errorGroups, rankGroups, splitAfterTimeout } from '../s
 import { groupNavigation, groupSequence } from '../src/renderer/detail/sequence.js';
 import { testCategories } from '../src/renderer/filters/match.js';
 import { foldedGroupsText, groupCountText, isSecondaryError, isTestTimeout } from '../src/renderer/secondary.js';
-import type { Attempt, AttemptStatus, LoupeError, TestCase } from '../src/schema/v1.js';
+import type { Attempt, AttemptStatus, LoupeError, TestCase } from '../src/schema/v2.js';
 import { CASCADE_ERRORS, cascadeReport } from './helpers/cascade.js';
 
 function error(message: string, signature = message): LoupeError {

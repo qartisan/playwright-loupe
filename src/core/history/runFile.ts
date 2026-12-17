@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { LoupeError, LoupeReport, SourceLocation, TestCase } from '../../schema/v1.js';
+import type { LoupeError, LoupeReport, SourceLocation, TestCase } from '../../schema/v2.js';
 import {
   ATTEMPT_CODES,
   HISTORY_VERSION,

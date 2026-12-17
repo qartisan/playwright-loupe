@@ -1,5 +1,5 @@
 import type { ResolvedDimension } from '../config/types.js';
-import type { Annotation, DimensionDefinition } from '../schema/v1.js';
+import type { Annotation, DimensionDefinition } from '../schema/v2.js';
 import { splitPrefixedTag } from '../shared/tags.js';
 
 /** Names come from tags and config: no prototype, so that `__proto__` or `constructor` is a name like another. */

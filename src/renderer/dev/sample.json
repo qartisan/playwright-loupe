@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "generator": {
     "name": "playwright-loupe",
     "version": "0.1.2"
@@ -13,6 +13,30 @@
     "scopeReasons": [
       "grep"
     ],
+    "selection": {
+      "id": "92eed932c20b3d98",
+      "source": "command",
+      "projects": null,
+      "noDeps": false,
+      "grep": [],
+      "grepInvert": [
+        {
+          "source": "is slow",
+          "flags": "gi",
+          "from": "cli"
+        }
+      ],
+      "files": [],
+      "testList": null,
+      "testListInvert": null,
+      "browser": null,
+      "repeatEach": null,
+      "shard": null,
+      "config": "sample.config.ts",
+      "unknownOptions": [],
+      "script": null,
+      "notComparable": []
+    },
     "playwrightVersion": "1.64.0",
     "workers": 8,
     "shard": null,

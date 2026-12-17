@@ -86,7 +86,7 @@ Merging is done key by key for nested objects (`categories`, `dimensions`, `scre
 
 ### Error categories
 
-Every error (test errors, step errors and [run errors](schema/v1.md#runerror)) gets the category of the first rule that matches it. Errors no rule matches go to the uncategorized bucket, which stays visible so that a missing rule shows up.
+Every error (test errors, step errors and [run errors](schema/v2.md#runerror)) gets the category of the first rule that matches it. Errors no rule matches go to the uncategorized bucket, which stays visible so that a missing rule shows up.
 
 ```ts
 categories: {
@@ -108,19 +108,19 @@ categories: {
 
 **`on` targets.** Each target is tested separately:
 
-- `message`: the error message, ANSI codes stripped. For run errors, without the `(<tags>) ` prefix `merge-reports` adds for a shard config with a `tag` (the same applies to `stack`), so a rule anchored with `^` matches a merged run error too. See [merge-reports](schema/v1.md#merge-reports).
+- `message`: the error message, ANSI codes stripped. For run errors, without the `(<tags>) ` prefix `merge-reports` adds for a shard config with a `tag` (the same applies to `stack`), so a rule anchored with `^` matches a merged run error too. See [merge-reports](schema/v2.md#merge-reports).
 - `stack`: the stack trace.
 - `step`: the titles of the failing steps, outermost first, **one per line**: for an `expect` failing inside `test.step('pay')`, the text is `pay\nExpect "toHaveText"`. Use `m` to anchor a pattern on one title (`/^pay$/m`). Errors outside any step, and run errors, have no step text: a `step` rule never matches them.
 - `all`: any of the three.
 
-Targets hold the original text, after [secret redaction](#secret-redaction) but before Loupe [rewrites paths](schema/v1.md#paths-in-text): stack frames hold absolute paths (`/home/ci/shop/tests/cart.spec.ts`) where the report shows relative ones (`cart.spec.ts`). A path copied from the report still matches without an anchor (`/helpers\/api\.ts/`); anchored on the relative form (`/^tests\//`) or written with the `../` of the report, it does not.
+Targets hold the original text, after [secret redaction](#secret-redaction) but before Loupe [rewrites paths](schema/v2.md#paths-in-text): stack frames hold absolute paths (`/home/ci/shop/tests/cart.spec.ts`) where the report shows relative ones (`cart.spec.ts`). A path copied from the report still matches without an anchor (`/helpers\/api\.ts/`); anchored on the relative form (`/^tests\//`) or written with the `../` of the report, it does not.
 
 **Modes.**
 
-- `extend` (default): your rules run **before** the built-in rules (locator not found, rate limited, server error, network, assertion, timeout; see [schema docs](schema/v1.md#error-categories)), so they win when both match.
+- `extend` (default): your rules run **before** the built-in rules (locator not found, rate limited, server error, network, assertion, timeout; see [schema docs](schema/v2.md#error-categories)), so they win when both match.
 - `replace`: the built-in rules are dropped; only your rules apply.
 
-**Colors.** Built-in categories always keep their palette color (see [schema docs](schema/v1.md#error-categories)). A rule without `color` takes a palette color that no other category **of the report** uses: rules without a color are served in config rule order, each taking the first free color in palette order (the order of the table below, gold last). So the same config with the same categories present always gives the same colors; a color only changes when the set of categories in the report changes (a built-in category that does not appear leaves its color free). The palette has eight colors: when a report shows more categories, colors repeat in palette order. Set `color` for a color that never changes. When several rules share a name, the first explicit `color` wins. In `extend` mode, a rule named like a built-in category (for example `Network`) adds patterns to it, and its `color` recolors it.
+**Colors.** Built-in categories always keep their palette color (see [schema docs](schema/v2.md#error-categories)). A rule without `color` takes a palette color that no other category **of the report** uses: rules without a color are served in config rule order, each taking the first free color in palette order (the order of the table below, gold last). So the same config with the same categories present always gives the same colors; a color only changes when the set of categories in the report changes (a built-in category that does not appear leaves its color free). The palette has eight colors: when a report shows more categories, colors repeat in palette order. Set `color` for a color that never changes. When several rules share a name, the first explicit `color` wins. In `extend` mode, a rule named like a built-in category (for example `Network`) adds patterns to it, and its `color` recolors it.
 
 #### Category palette
 
@@ -169,7 +169,7 @@ dimensions: {
 
 ### Secret redaction
 
-Reports are shared (CI artifacts, links), so Loupe removes secrets from `report.json`, and therefore from `index.html`, before writing them. Each secret is replaced with `[redacted]`. Redaction runs before [error signatures](schema/v1.md#error-signature) and [categories](#error-categories) are computed, so they never depend on a secret. Nothing in your tests changes.
+Reports are shared (CI artifacts, links), so Loupe removes secrets from `report.json`, and therefore from `index.html`, before writing them. Each secret is replaced with `[redacted]`. Redaction runs before [error signatures](schema/v2.md#error-signature) and [categories](#error-categories) are computed, so they never depend on a secret. Nothing in your tests changes.
 
 ```ts
 redact: {
@@ -208,7 +208,7 @@ The same value is then redacted where Playwright repeats it in that attempt: the
 
 ### Git information
 
-`run.git` (commit, branch, remote) comes from three sources, in this order, each field on its own: Playwright's metadata (`captureGitInfo`), then CI variables, then the local repository, read by Loupe itself. The details, including how `merge-reports` is handled, are in [Git and CI detection](schema/v1.md#git-and-ci-detection).
+`run.git` (commit, branch, remote) comes from three sources, in this order, each field on its own: Playwright's metadata (`captureGitInfo`), then CI variables, then the local repository, read by Loupe itself. The details, including how `merge-reports` is handled, are in [Git and CI detection](schema/v2.md#git-and-ci-detection).
 
 Loupe's own read runs three read-only git commands once per run, from the directory of the Playwright config. It never fetches, writes or takes a lock, and fails silently: outside a repository, without git, or after 2 seconds, the value stays `null`. Only the commit hash, the branch name and the `origin` remote URL, without credentials, are read; never the commit message, the author's name or e-mail.
 
@@ -266,7 +266,7 @@ History never stops a run once it has started: any problem reading or writing th
 
 ### Renderer settings
 
-`title`, `theme`, `screenshots.defaultView` and `aiPrompt.includeStack` are presentation choices, not data. They are written next to the report data in `index.html`, not in `report.json`, and are not part of the data contract. See [Renderer settings](schema/v1.md#renderer-settings).
+`title`, `theme`, `screenshots.defaultView` and `aiPrompt.includeStack` are presentation choices, not data. They are written next to the report data in `index.html`, not in `report.json`, and are not part of the data contract. See [Renderer settings](schema/v2.md#renderer-settings).
 
 ## Environment variables
 
@@ -277,7 +277,7 @@ History never stops a run once it has started: any problem reading or writing th
 | `LOUPE_TITLE` | Overrides `title`. | |
 | `LOUPE_ENV` | Overrides `environment`. | |
 | `LOUPE_REDACT_ENV` | Comma-separated variable names **added** to `redact.env` (never replacing the configured ones). Names only. | |
-| `LOUPE_RUN_SCOPE` | Forces the run scope: `full` or `partial`. See [Run scope](schema/v1.md#run-scope). | |
+| `LOUPE_RUN_SCOPE` | Forces the run scope: `full` or `partial`. See [Run scope](schema/v2.md#run-scope); it also sets the run's [selection](schema/v2.md#selection). | |
 | `LOUPE_GIT_LOCAL` | Overrides `git.local`: `true` or `1` reads the local repository, `false` or `0` does not. | |
 | `LOUPE_TRACE_VIEWER` | Overrides `traceViewer`: `off` or `bundled`. | |
 | `LOUPE_HISTORY` | Overrides `history.enabled`: `on`, `true` or `1` records, `off`, `false` or `0` does not. The other history options are kept. | |

@@ -1,4 +1,4 @@
-import type { Attempt, LoupeError, Step, TestCase } from '../../schema/v1.js';
+import type { Attempt, LoupeError, Step, TestCase } from '../../schema/v2.js';
 import { mergeAnnotations } from '../../shared/annotations.js';
 import { isFrameLine } from '../../shared/frames.js';
 import { NO_CATEGORY } from '../dashboard.js';

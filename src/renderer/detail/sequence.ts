@@ -1,4 +1,4 @@
-import type { TestCase } from '../../schema/v1.js';
+import type { TestCase } from '../../schema/v2.js';
 import type { ErrorGroup } from '../dashboard.js';
 import { rankGroups } from '../dashboard.js';
 import { filterTests, type FilterContext } from '../filters/match.js';

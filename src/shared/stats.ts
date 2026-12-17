@@ -1,4 +1,4 @@
-import type { Stats } from '../schema/v1.js';
+import type { Stats } from '../schema/v2.js';
 
 /**
  * The pass rate, one definition everywhere (verdict, projects, the run-level

@@ -24,7 +24,7 @@ import {
   slowestTests,
   verdict,
 } from '../src/renderer/dashboard.js';
-import type { Attempt, AttemptStatus, LoupeError, LoupeReport, Project, Run, Stats, TestCase } from '../src/schema/v1.js';
+import type { Attempt, AttemptStatus, LoupeError, LoupeReport, Project, Run, Stats, TestCase } from '../src/schema/v2.js';
 
 let nextId = 1;
 

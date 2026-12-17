@@ -1,7 +1,7 @@
 /**
  * HTTP status codes in context, shared by the "Rate limited" and "Server
  * error" categories and by error signatures, so both agree on what an HTTP
- * status is. See "Error categories" and "Error signature" in docs/schema/v1.md.
+ * status is. See "Error categories" and "Error signature" in docs/schema/v2.md.
  *
  * A code is in an HTTP context when it is:
  * - preceded by `status`, `status code`, `statusCode`, `"status":`, `HTTP`,

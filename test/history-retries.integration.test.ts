@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CI_PROVIDERS } from '../src/core/metadata.js';
 import { isBelow } from '../src/core/support.js';
 import type { EmbeddedHistory, HistoryRunFile } from '../src/schema/history-v1.js';
-import type { LoupeReport } from '../src/schema/v1.js';
+import type { LoupeReport } from '../src/schema/v2.js';
 import { analyzeHistory } from '../src/shared/history.js';
 import { assertBuilt, playwright, readReport } from './helpers/fixtures.js';
 import { readRunFile } from './helpers/history.js';

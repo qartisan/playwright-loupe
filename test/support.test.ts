@@ -120,7 +120,7 @@ describe('Playwright floors', () => {
     expect(ci).toMatch(job(MIN_PLAYWRIGHT_SUPPORTED, 'minimum supported'));
   });
 
-  it('runs the history tests and the leak canary on Windows, without a browser, as the seventh release gate', () => {
+  it('runs the history tests, the leak canary and the golden selection ids on Windows, without a browser, as the seventh release gate', () => {
     const ci = readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8');
     // The job, up to the next job at the same indentation or the end of the file.
     const job = /^ {2}history-windows:\n((?: {4}.*\n|\n)+)/m.exec(ci)?.[1] ?? '';
@@ -130,9 +130,10 @@ describe('Playwright floors', () => {
     expect(job).toContain('run: npm ci');
     expect(job).toContain('run: npm run build');
     // `test/history` matches every history test file, the Windows lock tests included.
-    expect(job).toContain('run: npx vitest run test/history test/leak.integration.test.ts');
+    expect(job).toContain('run: npx vitest run test/history test/leak.integration.test.ts test/selection-golden.integration.test.ts');
     expect(job).not.toMatch(/playwright install|if:/);
     expect(existsSync(path.join(ROOT, 'test/history-windows-locks.test.ts'))).toBe(true);
+    expect(existsSync(path.join(ROOT, 'test/selection-golden.integration.test.ts'))).toBe(true);
     // Like the other jobs: on every branch push and pull request, never on a tag (a tag runs demo.yml), no path filter.
     const triggers = workflowTriggers(ci);
     expect([...triggers.keys()].sort()).toEqual(['pull_request', 'push']);

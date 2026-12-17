@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { KEYS } from '../fixtures/prototype-keys/keys.js';
-import type { LoupeReport } from '../src/schema/v1.js';
+import type { LoupeReport } from '../src/schema/v2.js';
 import { assertBuilt, playwright, readReport } from './helpers/fixtures.js';
 import { schemaErrors } from './helpers/schema.js';
 

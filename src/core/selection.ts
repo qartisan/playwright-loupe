@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import type { RunScope } from '../schema/v1.js';
+import type { RunScope, Selection, SelectionPattern, SelectionSource } from '../schema/v2.js';
 import { cutText } from './history/cut.js';
 import { shownPath } from './paths.js';
 import { type ProjectRef, type TestCommand, withDependencies } from './scope.js';
@@ -34,6 +34,7 @@ import { type ProjectRef, type TestCommand, withDependencies } from './scope.js'
  *   filter holding `\` (Playwright reads it as a regular expression, where `\`
  *   escapes, and never as a separator), stays as written.
  * - `testList` / `testListInvert`: the `--test-list` files, as paths.
+ * - `browser`: `--browser`, which runs every project in another browser.
  * - `repeatEach` when not 1, the shard of a run written by one shard, the config file's name.
  *
  * A run written by `merge-reports` sees only the projects of its blobs:
@@ -42,8 +43,7 @@ import { type ProjectRef, type TestCommand, withDependencies } from './scope.js'
 
 export const SELECTION_VERSION = 1;
 
-export const SELECTION_SOURCES = ['command', 'merge', 'unknown'] as const;
-export type SelectionSource = (typeof SELECTION_SOURCES)[number];
+export type { Selection, SelectionPattern, SelectionSource };
 
 /** Why a run is never compared at run level, whatever its selection; in this order. */
 export const NOT_COMPARABLE_REASONS = [
@@ -58,39 +58,6 @@ export const NOT_COMPARABLE_REASONS = [
   'unknown',
 ] as const;
 export type NotComparableReason = (typeof NOT_COMPARABLE_REASONS)[number];
-
-export interface SelectionPattern {
-  source: string;
-  flags: string;
-  /** `cli`: applies to the projects requested (not to their dependencies); `config`: to every project. */
-  from: 'cli' | 'config';
-}
-
-export interface Selection {
-  /** 16 hex characters of the sha256 of the normalised, masked selection; null when the selection is unknown. */
-  id: string | null;
-  source: SelectionSource;
-  /** Sorted; null for every default project. */
-  projects: string[] | null;
-  noDeps: boolean;
-  grep: SelectionPattern[];
-  grepInvert: SelectionPattern[];
-  /** Sorted, each once. */
-  files: string[];
-  testList: string | null;
-  testListInvert: string | null;
-  /** Null when 1. */
-  repeatEach: number | null;
-  /** The shard of a run written by one shard; null otherwise. */
-  shard: { current: number; total: number } | null;
-  /** The config file's name, without its folder; null without a config file. */
-  config: string | null;
-  /** Options Loupe does not know, by name. */
-  unknownOptions: string[];
-  /** The npm script (`npm_lifecycle_event`): a label, never part of the id. */
-  script: string | null;
-  notComparable: NotComparableReason[];
-}
 
 /** A file filter (its file part) as a path relative to the config folder, with `/`; null when it names no existing path. */
 export type FileResolver = (file: string) => string | null;
@@ -324,6 +291,7 @@ const NOTHING = {
   files: [],
   testList: null,
   testListInvert: null,
+  browser: null,
   repeatEach: null,
   shard: null,
   config: null,
@@ -331,12 +299,33 @@ const NOTHING = {
   script: null,
 } satisfies Omit<Selection, 'source' | 'notComparable'>;
 
+/** The selection of a run Loupe could not read: never compared at run level. */
+export function unknownSelection(): Selection {
+  return sealSelection({ ...NOTHING, source: 'unknown', notComparable: ['unknown'] }, (text) => text);
+}
+
+/** The line for a selection that could not be read from a `playwright test` command line. */
+export const UNREADABLE_SELECTION_WARNING =
+  'Loupe: the test selection of this run could not be read; the run is not compared with earlier runs.';
+
+/**
+ * The warnings a sealed selection calls for, one line each: options Loupe does not know (their names, never
+ * their values), and a selection it could not read, except for an IDE run (the VS Code extension's test server
+ * has no command line to read, and an IDE run is never compared anyway).
+ */
+export function selectionWarnings(selection: Selection, origin: { ide: boolean }): string[] {
+  const warnings: string[] = [];
+  if (selection.unknownOptions.length > 0) warnings.push(unknownOptionsWarning(selection.unknownOptions));
+  if (selection.source === 'unknown' && !origin.ide) warnings.push(UNREADABLE_SELECTION_WARNING);
+  return warnings;
+}
+
 /**
  * The selection of a run, not masked yet and without its id (`sealSelection`).
  *
  * `LOUPE_RUN_SCOPE=full` gives the selection of a plain `playwright test` of
  * the same config: what the command selected (projects, its grep, file
- * filters, test lists, shard) and the reasons that come from it are left
+ * filters, test lists, browser, shard) and the reasons that come from it are left
  * out; the config's grep, `repeatEach`, the config name and a truncation stay.
  * `LOUPE_RUN_SCOPE=partial` adds `env`.
  */
@@ -383,6 +372,7 @@ export function readSelection(input: SelectionInput): Selection {
     files: command.filters.map((filter) => normaliseFilter(filter, input.resolveFile)),
     testList: list('--test-list'),
     testListInvert: list('--test-list-invert'),
+    browser: last(command.values.get('--browser')),
     shard: input.shard,
     unknownOptions: [...command.unknown],
     notComparable: ordered(reasons),
@@ -417,14 +407,20 @@ function sortedUnique(values: readonly string[]): string[] {
 export function sealSelection(selection: Selection, mask: (text: string) => string): Selection {
   const maybe = (text: string | null): string | null => (text === null ? null : mask(text));
   const patterns = (list: readonly SelectionPattern[]): SelectionPattern[] => uniquePatterns(list.map((pattern) => ({ ...pattern, source: mask(pattern.source) })));
+  // Every key listed, in the order of the schema: report.json shows them in this order.
   const sealed: Selection = {
-    ...selection,
+    id: null,
+    source: selection.source,
     projects: selection.projects === null ? null : sortedUnique(selection.projects.map(mask)),
+    noDeps: selection.noDeps,
     grep: patterns(selection.grep),
     grepInvert: patterns(selection.grepInvert),
     files: sortedUnique(selection.files.map(mask)),
     testList: maybe(selection.testList),
     testListInvert: maybe(selection.testListInvert),
+    browser: maybe(selection.browser),
+    repeatEach: selection.repeatEach,
+    shard: selection.shard === null ? null : { current: selection.shard.current, total: selection.shard.total },
     config: maybe(selection.config),
     unknownOptions: [...new Set(selection.unknownOptions.map(mask))],
     script: selection.script === null ? null : cutText(mask(selection.script), MAX_SCRIPT),
@@ -452,6 +448,7 @@ export function selectionId(selection: Selection): string {
     selection.repeatEach,
     selection.shard === null ? null : [selection.shard.current, selection.shard.total],
     selection.config,
+    selection.browser,
   ]);
   return createHash('sha256').update(canonical).digest('hex').slice(0, 16);
 }

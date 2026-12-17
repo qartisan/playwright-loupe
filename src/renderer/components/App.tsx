@@ -1,7 +1,7 @@
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { RendererSettings } from '../../shared/settings.js';
-import type { LoupeReport, TestCase } from '../../schema/v1.js';
+import type { LoupeReport, TestCase } from '../../schema/v2.js';
 import { announce, announcement } from '../announce.js';
 import { closeNarrowSidebar, closeNarrowSidebarOnEscape, isNarrow, overlayOpen, pageScrolls, sidebarOpen } from '../layout.js';
 import { currentLocation, navigate, takeNavigationOrigin } from '../navigation.js';

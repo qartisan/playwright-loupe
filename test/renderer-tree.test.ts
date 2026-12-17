@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LoupeReport, Outcome, Project, TestCase } from '../src/schema/v1.js';
+import type { LoupeReport, Outcome, Project, TestCase } from '../src/schema/v2.js';
 import {
   UNNAMED_PROJECT,
   ancestorKeys,

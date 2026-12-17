@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { EmbeddedRun } from '../../schema/history-v1.js';
-import type { AttemptStatus, LoupeReport, TestCase } from '../../schema/v1.js';
+import type { AttemptStatus, LoupeReport, TestCase } from '../../schema/v2.js';
 import { countsForTests, otherStreams, runFlags, testCells, type HistoryCell, type ResultCode } from '../../shared/history.js';
 import { formatRunStart } from '../datetime.js';
 import { overlayOpen } from '../layout.js';

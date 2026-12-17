@@ -1,4 +1,4 @@
-import { OUTCOMES, type DimensionDefinition, type LoupeReport, type TestCase } from '../../schema/v1.js';
+import { OUTCOMES, type DimensionDefinition, type LoupeReport, type TestCase } from '../../schema/v2.js';
 import { HISTORY_STATES, type HistoryState } from '../../shared/history.js';
 import { dimensionValues, splitPrefixedTag } from '../../shared/tags.js';
 import { NO_CATEGORY, isFailingAttempt } from '../dashboard.js';

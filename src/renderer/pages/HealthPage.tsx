@@ -1,5 +1,5 @@
 import { useMemo } from 'preact/hooks';
-import type { LoupeReport } from '../../schema/v1.js';
+import type { LoupeReport } from '../../schema/v2.js';
 import { categoryColorMap } from '../categoryColors.js';
 import { DimensionWidget, FlakyWidget, SkippedWidget, SlowestWidget } from '../components/widgets.js';
 import { dimensionDistributions, flakyTests, skippedTests, slowestTests } from '../dashboard.js';

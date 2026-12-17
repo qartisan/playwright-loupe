@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { type EmbedOptions, deriveEmbedded, deriveWithinBudget, embeddedBudget, embeddedSize } from '../src/core/history/embed.js';
 import { DEFAULT_RENDERER_SETTINGS, injectData, injectHistory, injectSettings, serializeForScript } from '../src/core/inject.js';
 import type { EmbeddedHistory, HistoryRunFile, HistoryTest, RunNotes } from '../src/schema/history-v1.js';
-import type { LoupeReport } from '../src/schema/v1.js';
+import type { LoupeReport } from '../src/schema/v2.js';
 import { ROOT, assertBuilt } from './helpers/fixtures.js';
 import { NO_NOTES, makeRunFile } from './helpers/history.js';
 import { type SimulatedWindow, WINDOWS, perfSampleReport, random, realisticReport } from './helpers/history-sim.js';

@@ -1,0 +1,441 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/qartisan/playwright-loupe/main/docs/schema/report-v2.schema.json",
+  "title": "Loupe report, schema v2",
+  "description": "JSON report produced by the Loupe reporter for Playwright. Source of truth: src/schema/v2.ts. Documentation: docs/schema/v2.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "generator", "run", "projects", "tests", "categories", "dimensions"],
+  "properties": {
+    "schemaVersion": { "const": 2 },
+    "generator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "const": "playwright-loupe" },
+        "version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "run": { "$ref": "#/$defs/Run" },
+    "projects": { "type": "array", "items": { "$ref": "#/$defs/Project" } },
+    "tests": { "type": "array", "items": { "$ref": "#/$defs/TestCase" } },
+    "categories": { "type": "array", "items": { "$ref": "#/$defs/CategoryDefinition" } },
+    "dimensions": { "type": "array", "items": { "$ref": "#/$defs/DimensionDefinition" } }
+  },
+  "$defs": {
+    "Selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "source",
+        "projects",
+        "noDeps",
+        "grep",
+        "grepInvert",
+        "files",
+        "testList",
+        "testListInvert",
+        "browser",
+        "repeatEach",
+        "shard",
+        "config",
+        "unknownOptions",
+        "script",
+        "notComparable"
+      ],
+      "properties": {
+        "id": { "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^[0-9a-f]{16}$" }] },
+        "source": { "enum": ["command", "merge", "unknown"] },
+        "projects": { "oneOf": [{ "type": "null" }, { "type": "array", "items": { "type": "string" }, "uniqueItems": true }] },
+        "noDeps": { "type": "boolean" },
+        "grep": { "type": "array", "items": { "$ref": "#/$defs/SelectionPattern" } },
+        "grepInvert": { "type": "array", "items": { "$ref": "#/$defs/SelectionPattern" } },
+        "files": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+        "testList": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1 }] },
+        "testListInvert": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1 }] },
+        "browser": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1 }] },
+        "repeatEach": { "oneOf": [{ "type": "null" }, { "type": "integer", "minimum": 2 }] },
+        "shard": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["current", "total"],
+              "properties": {
+                "current": { "type": "integer", "minimum": 1 },
+                "total": { "type": "integer", "minimum": 1 }
+              }
+            }
+          ]
+        },
+        "config": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1 }] },
+        "unknownOptions": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "script": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 100 }] },
+        "notComparable": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+      }
+    },
+    "SelectionPattern": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "flags", "from"],
+      "properties": {
+        "source": { "type": "string" },
+        "flags": { "type": "string" },
+        "from": { "enum": ["cli", "config"] }
+      }
+    },
+    "DateTime": {
+      "description": "ISO 8601 date and time.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "Milliseconds": { "type": "integer", "minimum": 0 },
+    "NullableString": { "type": ["string", "null"] },
+    "TestId": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+    "Run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "startedAt",
+        "durationMs",
+        "status",
+        "scope",
+        "scopeReasons",
+        "selection",
+        "playwrightVersion",
+        "workers",
+        "shard",
+        "environment",
+        "git",
+        "excluded",
+        "notes",
+        "stats",
+        "errors"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "startedAt": { "$ref": "#/$defs/DateTime" },
+        "durationMs": { "$ref": "#/$defs/Milliseconds" },
+        "status": { "enum": ["passed", "failed", "timedout", "interrupted"] },
+        "scope": { "enum": ["full", "partial"] },
+        "scopeReasons": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "selection": { "$ref": "#/$defs/Selection" },
+        "playwrightVersion": { "type": "string", "minLength": 1 },
+        "workers": { "type": "integer", "minimum": 0 },
+        "shard": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["current", "total"],
+              "properties": {
+                "current": { "type": "integer", "minimum": 1 },
+                "total": { "type": "integer", "minimum": 1 }
+              }
+            }
+          ]
+        },
+        "environment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "ci", "ciProvider", "os", "nodeVersion"],
+          "properties": {
+            "name": { "$ref": "#/$defs/NullableString" },
+            "ci": { "type": "boolean" },
+            "ciProvider": { "$ref": "#/$defs/NullableString" },
+            "os": { "type": "string" },
+            "nodeVersion": { "type": "string" }
+          }
+        },
+        "git": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["commit", "branch", "remote"],
+          "properties": {
+            "commit": { "$ref": "#/$defs/NullableString" },
+            "branch": { "$ref": "#/$defs/NullableString" },
+            "remote": { "$ref": "#/$defs/NullableString" }
+          }
+        },
+        "excluded": {
+          "description": "Phase 2 slot: always null in v1.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["reason"],
+              "properties": { "reason": { "type": "string" } }
+            }
+          ]
+        },
+        "notes": {
+          "description": "Phase 2 slot: always empty in v1.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/Note" }
+        },
+        "stats": { "$ref": "#/$defs/Stats" },
+        "errors": {
+          "description": "Errors not attached to a test: load errors, global setup/teardown failures, worker teardown errors.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/RunError" }
+        }
+      }
+    },
+    "Note": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["createdAt", "author", "text", "testId"],
+      "properties": {
+        "createdAt": { "$ref": "#/$defs/DateTime" },
+        "author": { "$ref": "#/$defs/NullableString" },
+        "text": { "type": "string" },
+        "testId": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/TestId" }] }
+      }
+    },
+    "Stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "passed", "failed", "flaky", "skipped"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "passed": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 },
+        "flaky": { "type": "integer", "minimum": 0 },
+        "skipped": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "Project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "testDir", "retries", "timeoutMs", "stats"],
+      "properties": {
+        "name": { "type": "string" },
+        "testDir": { "$ref": "#/$defs/RelativePath" },
+        "retries": { "type": "integer", "minimum": 0 },
+        "timeoutMs": { "$ref": "#/$defs/Milliseconds" },
+        "stats": { "$ref": "#/$defs/Stats" }
+      }
+    },
+    "RelativePath": {
+      "description": "Relative to the Playwright root dir, POSIX separators. May start with ../ (outside the root dir); an error or step location may also start with ~/ (in a home directory sharing no directory with the root dir).",
+      "type": "string",
+      "minLength": 1,
+      "not": { "anyOf": [{ "pattern": "\\\\" }, { "pattern": "^/" }, { "pattern": "^[A-Za-z]:" }] }
+    },
+    "SourceLocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "line", "column"],
+      "properties": {
+        "file": { "$ref": "#/$defs/RelativePath" },
+        "line": { "type": "integer", "minimum": 0 },
+        "column": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "NullableLocation": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/SourceLocation" }] },
+    "Outcome": { "enum": ["passed", "failed", "flaky", "skipped"] },
+    "AttemptStatus": { "enum": ["passed", "failed", "timedOut", "skipped", "interrupted"] },
+    "TestCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "repeatEachIndex",
+        "project",
+        "file",
+        "line",
+        "column",
+        "suitePath",
+        "title",
+        "tags",
+        "annotations",
+        "outcome",
+        "expectedStatus",
+        "durationMs",
+        "dimensions",
+        "category",
+        "errorSignature",
+        "attempts"
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/TestId" },
+        "repeatEachIndex": { "type": "integer", "minimum": 0 },
+        "project": { "type": "string" },
+        "file": { "$ref": "#/$defs/RelativePath" },
+        "line": { "type": "integer", "minimum": 0 },
+        "column": { "type": "integer", "minimum": 0 },
+        "suitePath": { "type": "array", "items": { "type": "string" } },
+        "title": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string", "pattern": "^@" } },
+        "annotations": { "type": "array", "items": { "$ref": "#/$defs/Annotation" } },
+        "outcome": { "$ref": "#/$defs/Outcome" },
+        "expectedStatus": { "$ref": "#/$defs/AttemptStatus" },
+        "durationMs": { "$ref": "#/$defs/Milliseconds" },
+        "dimensions": {
+          "type": "object",
+          "additionalProperties": { "type": "array", "items": { "type": "string" } }
+        },
+        "category": { "$ref": "#/$defs/NullableString" },
+        "errorSignature": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Signature" }] },
+        "attempts": { "type": "array", "items": { "$ref": "#/$defs/Attempt" } }
+      }
+    },
+    "Annotation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "description"],
+      "properties": {
+        "type": { "type": "string" },
+        "description": { "$ref": "#/$defs/NullableString" }
+      }
+    },
+    "Attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "status",
+        "startedAt",
+        "durationMs",
+        "workerIndex",
+        "errors",
+        "steps",
+        "attachments",
+        "annotations",
+        "stdout",
+        "stderr"
+      ],
+      "properties": {
+        "index": { "type": "integer", "minimum": 0 },
+        "status": { "$ref": "#/$defs/AttemptStatus" },
+        "startedAt": { "$ref": "#/$defs/DateTime" },
+        "durationMs": { "$ref": "#/$defs/Milliseconds" },
+        "workerIndex": { "type": "integer", "minimum": -1 },
+        "errors": { "type": "array", "items": { "$ref": "#/$defs/LoupeError" } },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/Step" } },
+        "attachments": { "type": "array", "items": { "$ref": "#/$defs/Attachment" } },
+        "annotations": { "type": "array", "items": { "$ref": "#/$defs/Annotation" } },
+        "stdout": { "$ref": "#/$defs/Output" },
+        "stderr": { "$ref": "#/$defs/Output" }
+      }
+    },
+    "Output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "truncated"],
+      "properties": {
+        "text": { "type": "string", "maxLength": 32768 },
+        "truncated": { "type": "boolean" }
+      }
+    },
+    "Signature": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
+    "LoupeError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["message", "stack", "location", "snippet", "signature", "category"],
+      "properties": {
+        "message": { "type": "string" },
+        "stack": { "$ref": "#/$defs/NullableString" },
+        "location": { "$ref": "#/$defs/NullableLocation" },
+        "snippet": { "$ref": "#/$defs/NullableString" },
+        "signature": { "$ref": "#/$defs/Signature" },
+        "category": { "$ref": "#/$defs/NullableString" }
+      }
+    },
+    "RunError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["message", "stack", "location", "snippet", "signature", "category", "project"],
+      "properties": {
+        "message": { "type": "string" },
+        "stack": { "$ref": "#/$defs/NullableString" },
+        "location": { "$ref": "#/$defs/NullableLocation" },
+        "snippet": { "$ref": "#/$defs/NullableString" },
+        "signature": { "$ref": "#/$defs/Signature" },
+        "category": { "$ref": "#/$defs/NullableString" },
+        "project": { "$ref": "#/$defs/NullableString" }
+      }
+    },
+    "Step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "subtitle", "category", "durationMs", "error", "location", "steps"],
+      "properties": {
+        "title": { "type": "string" },
+        "subtitle": { "$ref": "#/$defs/NullableString" },
+        "category": { "type": "string" },
+        "durationMs": { "$ref": "#/$defs/Milliseconds" },
+        "error": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/LoupeError" }] },
+        "location": { "$ref": "#/$defs/NullableLocation" },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/Step" } }
+      }
+    },
+    "Attachment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "contentType", "kind", "path", "body", "comparison"],
+      "properties": {
+        "name": { "type": "string" },
+        "contentType": { "type": "string" },
+        "kind": { "enum": ["screenshot", "video", "trace", "text", "other"] },
+        "path": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^data/[0-9a-f]{16}(-r\\d+)?/\\d+/[^/\\\\]+$" }
+          ]
+        },
+        "body": { "oneOf": [{ "type": "null" }, { "type": "string", "maxLength": 4096 }] },
+        "comparison": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["group", "role"],
+              "properties": {
+                "group": { "type": "string", "minLength": 1 },
+                "role": { "enum": ["expected", "actual", "diff"] }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "CategoryDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "color", "builtIn"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "builtIn": { "type": "boolean" }
+      }
+    },
+    "DimensionDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "source", "key", "values"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "source": { "enum": ["tag", "annotation"] },
+        "key": { "type": "string", "minLength": 1 },
+        "values": {
+          "description": "Expected values declared in the config; null when not declared.",
+          "oneOf": [
+            { "type": "null" },
+            { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+          ]
+        }
+      }
+    }
+  }
+}

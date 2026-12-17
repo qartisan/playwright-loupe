@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { extract } from '../../src/core/history/runFile.js';
 import type { HistoryRunFile, HistoryTest } from '../../src/schema/history-v1.js';
-import type { LoupeReport, TestCase } from '../../src/schema/v1.js';
+import type { LoupeReport, TestCase } from '../../src/schema/v2.js';
 import { ROOT } from './fixtures.js';
 import { makeRunFile } from './history.js';
 

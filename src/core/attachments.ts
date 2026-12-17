@@ -1,4 +1,4 @@
-import type { AttachmentKind, ComparisonRole } from '../schema/v1.js';
+import type { AttachmentKind, ComparisonRole } from '../schema/v2.js';
 
 /** Text bodies up to this size (UTF-8 bytes) are inlined in the JSON; larger ones are written to files. */
 export const INLINE_TEXT_LIMIT = 4 * 1024;

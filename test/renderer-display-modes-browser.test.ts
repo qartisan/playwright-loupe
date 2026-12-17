@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_RENDERER_SETTINGS, injectData, injectSettings } from '../src/core/inject.js';
-import type { LoupeReport } from '../src/schema/v1.js';
+import type { LoupeReport } from '../src/schema/v2.js';
 import { ROOT, assertBuilt } from './helpers/fixtures.js';
 
 /**

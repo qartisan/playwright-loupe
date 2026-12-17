@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sanitizeRemote } from '../src/core/metadata.js';
-import type { LoupeReport } from '../src/schema/v1.js';
+import type { LoupeReport } from '../src/schema/v2.js';
 import { ROOT, assertBuilt, playwright, readReport } from './helpers/fixtures.js';
 import { schemaErrors } from './helpers/schema.js';
 

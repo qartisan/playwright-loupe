@@ -58,7 +58,7 @@ const ENUMERATED_ELEMENT = /^[ \t]*(?:\d+\) <.*|\.\.\.)[ \t]*$/;
 const LOCATOR_LINE = /^[ \t]*Locator:/m;
 const STABLE_LINE = /^[ \t]*(?:Error:|Locator:|(?:Expected|Received)\b[^:\n]*:|expect(?:\.\w+)*\()/;
 
-/** The stable part of a Playwright message (the call log is already cut). See "Error signature" in docs/schema/v1.md. */
+/** The stable part of a Playwright message (the call log is already cut). See "Error signature" in docs/schema/v2.md. */
 function stablePart(text: string): string {
   let lines = text.split('\n');
   if (STRICT_MODE.test(text)) {
@@ -84,7 +84,7 @@ export function stripMergeTagPrefix(text: string): string {
  * contain `user@host`) and paths (a URL contains slashes), e-mails and paths
  * before identifiers, identifiers before durations, hex and numbers (so each
  * is replaced as a whole), hex before numbers. See "Error signature" in
- * docs/schema/v1.md.
+ * docs/schema/v2.md.
  */
 const REPLACEMENTS: ReadonlyArray<[RegExp, string]> = [
   // Not delimited by \b: `_` is a word character, so `evt_<uuid>` would not

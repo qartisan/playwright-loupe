@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { ResolvedHistory } from '../../config/types.js';
-import type { LoupeReport } from '../../schema/v1.js';
+import type { LoupeReport } from '../../schema/v2.js';
 import { DEFAULT_ENVIRONMENT, type HistoryRun, type HistoryRunFile, type Origin } from '../../schema/history-v1.js';
 import { createPathRewriter } from '../paths.js';
 import { createRedactor, type RedactOptions } from '../redact.js';

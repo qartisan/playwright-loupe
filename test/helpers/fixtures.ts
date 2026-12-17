@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ConsoleMessage, Page } from '@playwright/test';
 import { CAPTURE_START } from '../../fixtures/helpers/capture-marker.js';
-import type { LoupeReport, Step, TestCase } from '../../src/schema/v1.js';
+import type { LoupeReport, Step, TestCase } from '../../src/schema/v2.js';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 export const FIXTURE_CONFIG = 'fixtures/playwright.config.ts';

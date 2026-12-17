@@ -4,7 +4,7 @@ import { computeFailurePoints, failurePoints } from '../src/renderer/failure-poi
 import { MAX_POINTS, MIN_POINT_FILES, MIN_POINT_GROUPS, MIN_POINT_TESTS } from '../src/renderer/failure-points/thresholds.js';
 import { facetCounts, filterContext, filterDomain, filterTests, testFacetValues } from '../src/renderer/filters/match.js';
 import { EMPTY_FILTERS, parseFilters, serializeFilters } from '../src/renderer/filters/url.js';
-import type { Attempt, AttemptStatus, LoupeError, Outcome, TestCase } from '../src/schema/v1.js';
+import type { Attempt, AttemptStatus, LoupeError, Outcome, TestCase } from '../src/schema/v2.js';
 import { cascadeReport } from './helpers/cascade.js';
 import { schemaErrors } from './helpers/schema.js';
 
@@ -285,7 +285,7 @@ describe('computeFailurePoints', () => {
 describe('the synthetic cascade sample', () => {
   const report = cascadeReport();
 
-  it('is a valid schema v1 report', () => {
+  it('is a valid schema v2 report', () => {
     expect(schemaErrors(report)).toEqual([]);
   });
 

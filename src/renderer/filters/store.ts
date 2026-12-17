@@ -1,5 +1,5 @@
 import { computed, signal } from '@preact/signals';
-import type { LoupeReport } from '../../schema/v1.js';
+import type { LoupeReport } from '../../schema/v2.js';
 import type { ReportHistory } from '../history.js';
 import { currentLocation, setLocation, setSearchNormalizer } from '../navigation.js';
 import { formatHash, type Route } from '../router.js';

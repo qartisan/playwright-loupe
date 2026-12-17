@@ -1,5 +1,5 @@
 import type { EmbeddedHistory, HistoryRun } from '../schema/history-v1.js';
-import type { LoupeReport, TestCase } from '../schema/v1.js';
+import type { LoupeReport, TestCase } from '../schema/v2.js';
 import {
   analyzeHistory,
   decodeHistory,

@@ -4,9 +4,9 @@ import { parseReport, parseSettings } from '../src/renderer/data.js';
 import { formatDuration } from '../src/renderer/format.js';
 
 describe('parseReport', () => {
-  const minimal = { schemaVersion: 1, run: {}, projects: [], tests: [] };
+  const minimal = { schemaVersion: 2, run: {}, projects: [], tests: [] };
 
-  it('accepts a schema v1 report', () => {
+  it('accepts a schema v2 report', () => {
     expect(parseReport(JSON.stringify(minimal))).toEqual({ ok: true, report: minimal });
   });
 
@@ -14,8 +14,8 @@ describe('parseReport', () => {
     [null, /missing or is not valid JSON/],
     ['__LOUPE_DATA__', /missing or is not valid JSON/],
     ['[]', /not a Loupe report/],
-    [JSON.stringify({ ...minimal, schemaVersion: 2 }), /Unsupported report schema version 2/],
-    [JSON.stringify({ schemaVersion: 1, run: {} }), /incomplete/],
+    [JSON.stringify({ ...minimal, schemaVersion: 1 }), /Unsupported report schema version 1: this renderer reads version 2/],
+    [JSON.stringify({ schemaVersion: 2, run: {} }), /incomplete/],
   ])('rejects %j with a message', (text, message) => {
     const result = parseReport(text);
     expect(result.ok).toBe(false);

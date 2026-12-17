@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { derivedRoots, locationFile } from '../src/core/build.js';
 import { createPathRewriter, isStrictlyUnder, rewriteReportPaths, rootsFromStack } from '../src/core/paths.js';
 import { createRedactor, DEFAULT_REDACT, mapReportStrings } from '../src/core/redact.js';
-import type { LoupeReport } from '../src/schema/v1.js';
+import type { LoupeReport } from '../src/schema/v2.js';
 import { REDACTED } from '../src/shared/redaction.js';
 
 const posixRewriter = createPathRewriter({ roots: ['/home/alice/shop/tests'], home: '/home/alice' });
@@ -390,7 +390,7 @@ describe('rewriteReportPaths', () => {
   const step = { title: both, subtitle: both, category: 'test.step', durationMs: 1, error, location: null, steps: [] };
   const attachment = { name: both, contentType: 'text/plain', kind: 'text', path: 'data/x/0/a.txt', body: both, comparison: null };
   const report = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generator: { name: 'playwright-loupe', version: '0' },
     run: { id: 'run', errors: [{ ...error, project: both }, { ...error, project: null }] },
     projects: [{ name: both, testDir: 'tests', retries: 0, timeoutMs: 1, stats: {} }],

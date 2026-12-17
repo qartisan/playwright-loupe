@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync }
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { LoupeReport, RunError } from '../src/schema/v1.js';
+import type { LoupeReport, RunError } from '../src/schema/v2.js';
 import { LOAD_ERROR_CONFIG, assertBuilt, playwright, readReport } from './helpers/fixtures.js';
 import { schemaErrors } from './helpers/schema.js';
 

@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_RENDERER_SETTINGS, injectData, injectHistory, injectSettings } from '../src/core/inject.js';
-import type { Attachment, LoupeReport } from '../src/schema/v1.js';
+import type { Attachment, LoupeReport } from '../src/schema/v2.js';
 import { A11Y_ALLOWLIST } from './a11y-allowlist.js';
 import { audit, describeFinding, type AllowEntry, type Finding } from './helpers/axe.js';
 import { cascadeReport } from './helpers/cascade.js';

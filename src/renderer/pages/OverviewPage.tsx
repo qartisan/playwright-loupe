@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'preact/hooks';
-import type { LoupeReport, TestCase } from '../../schema/v1.js';
+import type { LoupeReport, TestCase } from '../../schema/v2.js';
 import { categoryColorMap } from '../categoryColors.js';
 import { RunDetails, focusRunDetails } from '../components/RunDetails.js';
 import { CategoryBars, FailurePointsWidget, ProjectCards, RerunFailed, RunErrorsSummary, Verdict, Widget } from '../components/widgets.js';

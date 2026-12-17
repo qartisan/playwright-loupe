@@ -3,7 +3,7 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { errorSignature } from '../src/core/signature.js';
-import type { LoupeError, LoupeReport, Step, TestCase } from '../src/schema/v1.js';
+import type { LoupeError, LoupeReport, Step, TestCase } from '../src/schema/v2.js';
 import { ROOT, assertBuilt, playwright, readReport } from './helpers/fixtures.js';
 import { schemaErrors } from './helpers/schema.js';
 
@@ -116,7 +116,7 @@ describe('paths in the report', () => {
     expect(mergeStatus).toBe(0);
   });
 
-  it('produces valid schema v1 reports', () => {
+  it('produces valid schema v2 reports', () => {
     expect(schemaErrors(direct)).toEqual([]);
     expect(schemaErrors(merged)).toEqual([]);
   });

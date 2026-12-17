@@ -6,12 +6,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ACROSS_CUT, CANARY, EXCLUDE_ACROSS_CUT, EXCLUDE_KEPT_CHARS, HOMES, LATE, OUTPUT_LIMIT_CHARS, SECRETS, acrossCut } from '../fixtures/leak/homes.js';
 import { MIN_CUT_START } from '../src/core/history/read.js';
 import { homePaths } from '../scripts/home-paths.mjs';
-import type { LoupeReport, Step, TestCase } from '../src/schema/v1.js';
+import type { LoupeReport, Step, TestCase } from '../src/schema/v2.js';
 import { REDACTED } from '../src/shared/redaction.js';
 import { MIN_PLAYWRIGHT_TRACE_VIEWER, isBelow } from '../src/core/support.js';
 import { OUTPUT_LIMIT } from '../src/core/output.js';
 import { GENERIC_HOMES, createPathRewriter } from '../src/core/paths.js';
-import { REPORT_WRITTEN, assertBuilt, playwright, readCapture, readReport } from './helpers/fixtures.js';
+import { REPORT_WRITTEN, ROOT, assertBuilt, playwright, readCapture, readReport } from './helpers/fixtures.js';
 import { readRunFile } from './helpers/history.js';
 
 /**
@@ -184,6 +184,72 @@ describe('the leak canary', () => {
 
   it('passes the check of the scripts that publish a report', () => {
     for (const text of files()) expect(homePaths(text)).toEqual([]);
+  });
+});
+
+/**
+ * The canary with a selection on the command line: a secret of `redact.env` in
+ * `--grep-invert`, a canary home in a file filter that names no file (kept as
+ * written, masked), and the absolute path of the test folder, under the real
+ * home on most machines (made relative). The run files get the selection with
+ * the history part of brief 29: their canary is the one with history below.
+ */
+describe('the leak canary with a selection', () => {
+  let workDir: string;
+  let outputFolder: string;
+  let report: LoupeReport;
+  let status: number | null;
+  let output: string;
+
+  beforeAll(() => {
+    assertBuilt();
+    workDir = mkdtempSync(path.join(tmpdir(), 'loupe-leak-selection-'));
+    outputFolder = path.join(workDir, 'report');
+    const folder = path.join(ROOT, 'fixtures', 'leak').replaceAll('\\', '/');
+    ({ status, output } = playwright(
+      [
+        'test',
+        '--config',
+        'fixtures/leak.config.ts',
+        '--output',
+        path.join(workDir, 'results'),
+        // Leaves out no test: the secret is only there to be masked. No shell character (`|`): on
+        // Windows the command goes through cmd.exe.
+        '--grep-invert',
+        `${SECRETS.LOUPE_LEAK_SECRET}-never`,
+        `/home/${CANARY}/gone.spec.ts`,
+        folder,
+      ],
+      { LOUPE_FIXTURE_OUTPUT: outputFolder },
+    ));
+    report = readReport(outputFolder, `Exit code ${status}.\n${output}`);
+  }, 120_000);
+
+  afterAll(() => {
+    if (workDir) rmSync(workDir, { recursive: true, force: true });
+  });
+
+  const files = (): string[] => ['report.json', 'index.html'].map((file) => readFileSync(path.join(outputFolder, file), 'utf8'));
+
+  it('really runs the suite with the selection, masked (positive control)', () => {
+    expect(status, output).toBe(1);
+    expect(report.tests.length).toBeGreaterThan(HOMES.length);
+    expect(report.run.selection.grepInvert).toEqual([{ source: `${REDACTED}-never`, flags: 'gi', from: 'cli' }]);
+    expect(report.run.selection.files).toEqual(['leak', '~/gone.spec.ts']);
+    expect(report.run.selection.id).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it('holds no secret, canary name or real home', () => {
+    const home = homedir();
+    for (const text of files()) {
+      for (const secret of Object.values(SECRETS)) expect(text).not.toContain(secret);
+      expect(text.toLowerCase()).not.toContain(CANARY);
+      if (home.split(/[\\/]/).filter(Boolean).length >= 2) {
+        expect(text).not.toContain(home);
+        expect(text).not.toContain(JSON.stringify(home).slice(1, -1));
+      }
+      expect(homePaths(text)).toEqual([]);
+    }
   });
 });
 

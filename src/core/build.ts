@@ -20,11 +20,12 @@ import type {
   Project,
   RunError,
   RunScope,
+  Selection,
   SourceLocation,
   Stats,
   Step,
   TestCase,
-} from '../schema/v1.js';
+} from '../schema/v2.js';
 import { mergeAnnotations } from '../shared/annotations.js';
 import {
   INLINE_TEXT_LIMIT,
@@ -43,8 +44,8 @@ import { detectEnvironment, detectGit, type LocalGitSource } from './metadata.js
 import { EMPTY_OUTPUT, limitOutputs, maskOutput } from './output.js';
 import { createPathRewriter, isStrictlyUnder, rewriteReportPaths, rootsFromStack, type PathRewriter } from './paths.js';
 import { esmImportLocation, isUsableLocation } from './runErrors.js';
-import { detectScopeReasons, resolveScope } from './scope.js';
-import { isDefaultGrep } from './selection.js';
+import { detectScopeReasons, parseTestCommand, resolveScope } from './scope.js';
+import { configPatterns, filterResolver, isDefaultGrep, readSelection, scriptLabel, sealSelection, truncationReasons, unknownSelection } from './selection.js';
 import { DEFAULT_REDACT, createRedactor, mapReportStrings, type AttemptRedactor, type RedactOptions, type Redactor } from './redact.js';
 import { errorSignature, stripAnsi, stripMergeTagPrefix } from './signature.js';
 import { TRACE_VIEWER_FOLDER } from './traceViewer.js';
@@ -71,6 +72,10 @@ export interface BuildOptions {
   localGit?: LocalGitSource;
   /** Home directory of the machine writing the report (`os.homedir()`), masked as `~`; default: null, generic home forms only. */
   home?: string | null;
+  /** Written by `merge-reports`; default: false. */
+  merged?: boolean;
+  /** The folder of the Playwright config, that file filters are made relative to; default: the config file's folder. */
+  configDir?: string;
 }
 
 const OUTCOMES: Record<ReturnType<PwTestCase['outcome']>, Outcome> = {
@@ -493,21 +498,66 @@ export async function buildReport(
 
   // Newer Playwright versions expose more about the CLI; read them when present.
   const extra = config as { argv?: string[]; filteredProjects?: Array<{ name: string }> };
+  const argv = extra.argv ?? process.argv;
+  const projectRefs = config.projects.map((project) => ({
+    name: project.name,
+    dependencies: project.dependencies,
+    teardown: project.teardown,
+  }));
+  const filteredProjects = extra.filteredProjects?.map((project) => project.name);
+  const nonDefault = nonDefaultProjects(config);
+  const runProjects = projects.map((project) => project.name);
+  const only = suite.allTests().some(isFocused);
   const detected = detectScopeReasons({
-    argv: extra.argv ?? process.argv,
+    argv,
     version: config.version,
     configGrep: !isDefaultGrep(config.grep) || config.grepInvert !== null,
     shard: config.shard !== null,
-    projects: config.projects.map((project) => ({
-      name: project.name,
-      dependencies: project.dependencies,
-      teardown: project.teardown,
-    })),
-    filteredProjects: extra.filteredProjects?.map((project) => project.name),
-    nonDefaultProjects: nonDefaultProjects(config),
-    runProjects: projects.map((project) => project.name),
-    only: suite.allTests().some(isFocused),
+    projects: projectRefs,
+    filteredProjects,
+    nonDefaultProjects: nonDefault,
+    runProjects,
+    only,
   });
+  // What chose the tests, masked as the fields that select a test are (homes, then `redact.env` values and URL
+  // parameters): its id is computed on that text. Never throws: a selection Loupe cannot read is `unknown`.
+  const mask = (text: string): string => homes.selection(redactor.strings(text));
+  let selection: Selection;
+  try {
+    const patterns = configPatterns(config.grep, config.grepInvert);
+    selection = sealSelection(
+      readSelection({
+        command: parseTestCommand(argv, config.version),
+        merged: options.merged ?? false,
+        projects: projectRefs,
+        filteredProjects,
+        nonDefaultProjects: nonDefault,
+        runProjects,
+        configGrep: patterns.grep,
+        configGrepInvert: patterns.grepInvert,
+        configFile: config.configFile,
+        repeatEach: Math.max(1, ...suite.suites.map((projectSuite) => projectSuite.project()?.repeatEach ?? 1)),
+        shard: config.shard ? { current: config.shard.current, total: config.shard.total } : null,
+        only,
+        scopeOverride: options.scopeOverride,
+        truncation: truncationReasons({
+          status: result.status,
+          maxFailures: config.maxFailures,
+          failed: runStats.failed,
+          notRun: tests.filter((test) => test.attempts.length === 0).length,
+        }),
+        script: scriptLabel(options.env),
+        resolveFile: filterResolver({
+          cwd: process.cwd(),
+          configDir: options.configDir ?? (config.configFile ? path.dirname(config.configFile) : process.cwd()),
+          mask,
+        }),
+      }),
+      mask,
+    );
+  } catch {
+    selection = unknownSelection();
+  }
   const actualWorkers = config.metadata['actualWorkers'];
 
   const errors: RunError[] = [];
@@ -518,7 +568,7 @@ export async function buildReport(
   }
 
   const report: LoupeReport = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generator: { name: 'playwright-loupe', version: options.generatorVersion },
     run: {
       id: options.runId,
@@ -526,6 +576,7 @@ export async function buildReport(
       durationMs: toMs(result.duration),
       status: result.status,
       ...resolveScope(detected, options.scopeOverride),
+      selection,
       playwrightVersion: config.version,
       workers: typeof actualWorkers === 'number' ? actualWorkers : config.workers,
       shard: config.shard ? { current: config.shard.current, total: config.shard.total } : null,
@@ -571,7 +622,9 @@ export async function buildReport(
     target.stdout = maskOutput(source.stdout, redactor, paths);
     target.stderr = maskOutput(source.stderr, redactor, paths);
   }
-  return maskReport(report, redactor, paths);
+  const masked = maskReport(report, redactor, paths);
+  // The selection as it was sealed: its id was computed on that text, which the passes above must not change.
+  return { ...masked, run: { ...masked.run, selection } };
 }
 
 /**

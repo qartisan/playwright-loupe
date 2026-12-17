@@ -8,7 +8,7 @@ import { DEFAULT_RENDERER_SETTINGS, injectData, injectHistory, injectSettings } 
 import { parseNotes } from '../src/core/history/notes.js';
 import { EXCLUDE_PLACEHOLDER, NO_RESULT_NOTE, runsLeftOutText, streamsLeftOutText, trimmedText, exclusionCopy, exclusionCopyFor, NO_RETRIES_TEXT, ORIGIN_TEXT, STATE_HELP, noStatesText, notesInvalidText, whichRunsText, STATE_LABEL, countersText, loadHistory, stateCount, streamDefinition, streamName } from '../src/renderer/history.js';
 import type { EmbeddedHistory } from '../src/schema/history-v1.js';
-import type { LoupeReport } from '../src/schema/v1.js';
+import type { LoupeReport } from '../src/schema/v2.js';
 import { HISTORY_STATES, testCells } from '../src/shared/history.js';
 import { ROOT, assertBuilt } from './helpers/fixtures.js';
 import { historyScenario, type HistoryScenario } from './helpers/history-scenarios.js';

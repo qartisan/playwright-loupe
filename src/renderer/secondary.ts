@@ -1,4 +1,4 @@
-import type { Attempt } from '../schema/v1.js';
+import type { Attempt } from '../schema/v2.js';
 
 /**
  * Secondary errors: when Playwright's test timeout stops a test, the action

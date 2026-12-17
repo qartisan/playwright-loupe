@@ -6,7 +6,7 @@ import { errorGroups } from '../src/renderer/dashboard.js';
 import { failurePoints } from '../src/renderer/failure-points/points.js';
 import { isSecondaryError, isTestTimeout } from '../src/renderer/secondary.js';
 import { paletteReference } from '../src/shared/palette.js';
-import type { Annotation, Attachment, LoupeReport, Step } from '../src/schema/v1.js';
+import type { Annotation, Attachment, LoupeReport, Step } from '../src/schema/v2.js';
 import { FIXTURE_PASSWORD, FIXTURE_SECRET } from '../fixtures/redaction-values.js';
 import { FIXTURE_CONFIG, assertBuilt, findTest, playwright, readReport, userSteps } from './helpers/fixtures.js';
 import { schemaErrors } from './helpers/schema.js';
@@ -47,6 +47,8 @@ function normalize(report: LoupeReport): unknown {
       status: report.run.status,
       scope: report.run.scope,
       scopeReasons: report.run.scopeReasons,
+      // The npm script differs between `npm test` and `npx vitest`: left out, as the environment is.
+      selection: { ...report.run.selection, script: null },
       shard: report.run.shard,
       excluded: report.run.excluded,
       notes: report.run.notes,
@@ -119,8 +121,8 @@ describe('fixture suite with the built reporter', () => {
     expect(exitCode).toBe(1);
   });
 
-  it('produces a schema v1 report that validates against the JSON Schema', () => {
-    expect(report.schemaVersion).toBe(1);
+  it('produces a schema v2 report that validates against the JSON Schema', () => {
+    expect(report.schemaVersion).toBe(2);
     expect(schemaErrors(report)).toEqual([]);
   });
 

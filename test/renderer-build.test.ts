@@ -15,7 +15,7 @@ import {
   type RendererSettings,
 } from '../src/core/inject.js';
 import { errorGroups } from '../src/renderer/dashboard.js';
-import type { LoupeReport } from '../src/schema/v1.js';
+import type { LoupeReport } from '../src/schema/v2.js';
 import { ROOT, assertBuilt, isMissingAttachmentFile } from './helpers/fixtures.js';
 
 const RENDERER_DIR = path.join(ROOT, 'dist/renderer');

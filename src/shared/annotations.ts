@@ -1,4 +1,4 @@
-import type { Annotation } from '../schema/v1.js';
+import type { Annotation } from '../schema/v2.js';
 
 /**
  * Annotation lists merged, shared by the reporter (dimensions) and the

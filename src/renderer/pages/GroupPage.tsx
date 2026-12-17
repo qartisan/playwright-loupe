@@ -1,4 +1,4 @@
-import type { LoupeReport } from '../../schema/v1.js';
+import type { LoupeReport } from '../../schema/v2.js';
 import { categoryColorMap } from '../categoryColors.js';
 import { CategoryBadge } from '../components/CategoryBadge.js';
 import { GroupSplit } from '../components/GroupSplit.js';

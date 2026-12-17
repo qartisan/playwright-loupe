@@ -1,4 +1,4 @@
-import type { LoupeReport } from '../../schema/v1.js';
+import type { LoupeReport } from '../../schema/v2.js';
 import { exclusionCopy, type ReportHistory } from '../history.js';
 import { runDetails } from '../runDetails.js';
 import { CopyButton } from './CopyButton.js';

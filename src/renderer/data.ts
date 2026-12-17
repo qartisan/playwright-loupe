@@ -1,5 +1,5 @@
 import { DEFAULT_RENDERER_SETTINGS, type RendererSettings } from '../shared/settings.js';
-import type { LoupeReport } from '../schema/v1.js';
+import { SCHEMA_VERSION, type LoupeReport } from '../schema/v2.js';
 
 export type ReportResult = { ok: true; report: LoupeReport } | { ok: false; message: string };
 
@@ -16,10 +16,10 @@ export function parseReport(text: string | null | undefined): ReportResult {
     return { ok: false, message: 'The report data is missing or is not valid JSON.' };
   }
   if (!isObject(data)) return { ok: false, message: 'The report data is not a Loupe report.' };
-  if (data['schemaVersion'] !== 1) {
+  if (data['schemaVersion'] !== SCHEMA_VERSION) {
     return {
       ok: false,
-      message: `Unsupported report schema version ${JSON.stringify(data['schemaVersion'])}: this renderer reads version 1.`,
+      message: `Unsupported report schema version ${JSON.stringify(data['schemaVersion'])}: this renderer reads version ${SCHEMA_VERSION}.`,
     };
   }
   if (!isObject(data['run']) || !Array.isArray(data['tests']) || !Array.isArray(data['projects'])) {

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
-import type { LoupeReport, Outcome, RunStatus } from '../../schema/v1.js';
-import { OUTCOMES } from '../../schema/v1.js';
+import type { LoupeReport, Outcome, RunStatus } from '../../schema/v2.js';
+import { OUTCOMES } from '../../schema/v2.js';
 import { formatRunStart } from '../datetime.js';
 import { filtersHref } from '../filters/store.js';
 import { EMPTY_FILTERS } from '../filters/url.js';

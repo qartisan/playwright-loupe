@@ -1,4 +1,4 @@
-import type { DimensionDefinition, LoupeReport, TestCase } from '../../schema/v1.js';
+import type { DimensionDefinition, LoupeReport, TestCase } from '../../schema/v2.js';
 import { dimensionValues } from '../../shared/tags.js';
 import { facetTags, filterContext, type FilterContext } from './match.js';
 import { dimensionFacet, withFacetValue, type FacetId, type FilterState } from './url.js';

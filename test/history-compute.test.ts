@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { deriveEmbedded } from '../src/core/history/embed.js';
 import type { EmbeddedHistory, HistoryRun, HistoryTest, RunNotes } from '../src/schema/history-v1.js';
-import type { LoupeReport, Outcome } from '../src/schema/v1.js';
+import type { LoupeReport, Outcome } from '../src/schema/v2.js';
 import {
   HISTORY_STATES,
   analyzeHistory,

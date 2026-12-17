@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import type { Outcome } from '../../schema/v1.js';
+import type { Outcome } from '../../schema/v2.js';
 
 /** Inline SVG icons (no icon font or external file: the report is one HTML file). */
 

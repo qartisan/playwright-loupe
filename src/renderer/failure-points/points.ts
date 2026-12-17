@@ -1,4 +1,4 @@
-import type { TestCase } from '../../schema/v1.js';
+import type { TestCase } from '../../schema/v2.js';
 import { NO_CATEGORY, isFailingAttempt } from '../dashboard.js';
 import { isLibraryFrame, parseStack } from './frames.js';
 import { MAX_POINTS, MIN_POINT_FILES, MIN_POINT_GROUPS, MIN_POINT_TESTS } from './thresholds.js';

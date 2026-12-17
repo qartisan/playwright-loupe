@@ -3,7 +3,7 @@ import { maskReport } from '../src/core/build.js';
 import { OUTPUT_LIMIT, maskOutput } from '../src/core/output.js';
 import { createPathRewriter } from '../src/core/paths.js';
 import { createRedactor } from '../src/core/redact.js';
-import type { LoupeReport, Output } from '../src/schema/v1.js';
+import type { LoupeReport, Output } from '../src/schema/v2.js';
 
 /**
  * Outputs are masked before they are cut (brief 26s): a value or a home

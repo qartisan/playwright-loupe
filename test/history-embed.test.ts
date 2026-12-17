@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { deriveEmbedded } from '../src/core/history/embed.js';
 import { EMBEDDED_EXTRACTS, type HistoryRunFile, type HistoryTest } from '../src/schema/history-v1.js';
-import type { LoupeReport } from '../src/schema/v1.js';
+import type { LoupeReport } from '../src/schema/v2.js';
 import { NO_NOTES, makeRunFile } from './helpers/history.js';
 
 const STREAM = { environment: 'staging', origin: 'ci' };

@@ -1,21 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { INLINE_TEXT_LIMIT } from '../src/core/attachments.js';
 import { OUTPUT_LIMIT } from '../src/core/output.js';
+import { MAX_SCRIPT } from '../src/core/selection.js';
 import {
   ATTACHMENT_KINDS,
   ATTEMPT_STATUSES,
   COMPARISON_ROLES,
   DIMENSION_SOURCES,
   OUTCOMES,
+  PATTERN_ORIGINS,
   RUN_SCOPES,
   RUN_STATUSES,
   SCHEMA_VERSION,
+  SELECTION_SOURCES,
   type Attempt,
   type LoupeError,
   type LoupeReport,
   type Step,
   type TestCase,
-} from '../src/schema/v1.js';
+} from '../src/schema/v2.js';
 import { schema, schemaErrors } from './helpers/schema.js';
 
 /*
@@ -29,7 +32,7 @@ import { schema, schemaErrors } from './helpers/schema.js';
  *    shape. They visit every object type, with both the null and non-null
  *    variant of each nullable field. Validating them proves the schema accepts
  *    every TS field and requires nothing the types lack.
- * 3. Enumerations are runtime constants in src/schema/v1.ts and are compared
+ * 3. Enumerations are runtime constants in src/schema/v2.ts and are compared
  *    with the schema enums.
  * 4. Size limits in the schema are compared with the constants the reporter uses.
  */
@@ -153,7 +156,7 @@ const stats = { total: 2, passed: 1, failed: 1, flaky: 0, skipped: 0 };
 
 /** Uses the non-null variant of every nullable field. */
 const fullReport = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   generator: { name: 'playwright-loupe', version: '1.0.0' },
   run: {
     id: '3f2b8c1e-9a4d-4e5f-8b6a-1c2d3e4f5a6b',
@@ -162,6 +165,24 @@ const fullReport = {
     status: 'failed',
     scope: 'partial',
     scopeReasons: ['grep', 'shard'],
+    selection: {
+      id: '0123456789abcdef',
+      source: 'command',
+      projects: ['chromium'],
+      noDeps: true,
+      grep: [{ source: '@smoke', flags: 'gi', from: 'cli' }],
+      grepInvert: [{ source: '@slow', flags: '', from: 'config' }],
+      files: ['tests/login.spec.ts:12'],
+      testList: 'lists/smoke.txt',
+      testListInvert: 'lists/quarantine.txt',
+      browser: 'webkit',
+      repeatEach: 3,
+      shard: { current: 1, total: 2 },
+      config: 'playwright.config.ts',
+      unknownOptions: ['--new-option'],
+      script: 'test:smoke',
+      notComparable: ['unknown-option'],
+    },
     playwrightVersion: '1.64.0',
     workers: 4,
     shard: { current: 1, total: 2 },
@@ -195,6 +216,19 @@ const minimalReport = {
     scope: 'full',
     scopeReasons: [],
     shard: null,
+    selection: {
+      ...fullReport.run.selection,
+      id: null,
+      source: 'unknown',
+      projects: null,
+      testList: null,
+      testListInvert: null,
+      browser: null,
+      repeatEach: null,
+      shard: null,
+      config: null,
+      script: null,
+    },
     environment: { name: null, ci: false, ciProvider: null, os: 'darwin-arm64', nodeVersion: 'v24.0.0' },
     git: { commit: null, branch: null, remote: null },
     excluded: null,
@@ -232,6 +266,8 @@ describe('JSON Schema enums match the TypeScript constants', () => {
   const attachmentProperties = defs['Attachment']?.['properties'] as Record<string, JsonObject>;
   const comparison = (attachmentProperties['comparison']?.['oneOf'] as JsonObject[])[1];
   const dimensionProperties = defs['DimensionDefinition']?.['properties'] as Record<string, JsonObject>;
+  const selectionProperties = defs['Selection']?.['properties'] as Record<string, JsonObject>;
+  const patternProperties = defs['SelectionPattern']?.['properties'] as Record<string, JsonObject>;
 
   it.each([
     ['run status', enumOf(runProperties['status']), RUN_STATUSES],
@@ -241,6 +277,8 @@ describe('JSON Schema enums match the TypeScript constants', () => {
     ['attachment kind', enumOf(attachmentProperties['kind']), ATTACHMENT_KINDS],
     ['comparison role', enumOf((comparison?.['properties'] as Record<string, JsonObject>)['role']), COMPARISON_ROLES],
     ['dimension source', enumOf(dimensionProperties['source']), DIMENSION_SOURCES],
+    ['selection source', enumOf(selectionProperties['source']), SELECTION_SOURCES],
+    ['grep pattern origin', enumOf(patternProperties['from']), PATTERN_ORIGINS],
   ])('%s', (_label, fromSchema, fromTypes) => {
     expect(fromSchema).toEqual([...fromTypes]);
   });
@@ -249,6 +287,11 @@ describe('JSON Schema enums match the TypeScript constants', () => {
 describe('JSON Schema limits match the reporter constants', () => {
   it('output size', () => {
     expect((defs['Output']?.['properties'] as Record<string, JsonObject>)['text']?.['maxLength']).toBe(OUTPUT_LIMIT);
+  });
+
+  it('npm script label length', () => {
+    const script = (defs['Selection']?.['properties'] as Record<string, JsonObject>)['script'];
+    expect((script?.['oneOf'] as JsonObject[])[1]?.['maxLength']).toBe(MAX_SCRIPT);
   });
 
   it('inline attachment body size', () => {
@@ -295,6 +338,6 @@ describe('typed samples validate against the JSON Schema', () => {
   });
 
   it('rejects a wrong schema version', () => {
-    expect(schemaErrors({ ...fullReport, schemaVersion: 2 })).not.toEqual([]);
+    expect(schemaErrors({ ...fullReport, schemaVersion: 1 })).not.toEqual([]);
   });
 });

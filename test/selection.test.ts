@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { knownOptions, optionRole, parseTestCommand, type ProjectRef } from '../src/core/scope.js';
+import { schema } from './helpers/schema.js';
 import {
   MAX_SCRIPT,
   cliPattern,
@@ -9,10 +10,13 @@ import {
   matchProjects,
   normaliseFilter,
   readSelection,
+  UNREADABLE_SELECTION_WARNING,
   scriptLabel,
   sealSelection,
+  selectionWarnings,
   truncationReasons,
   unknownOptionsWarning,
+  unknownSelection,
   type FileResolver,
   type Selection,
   type SelectionInput,
@@ -104,8 +108,8 @@ describe('the empty selection', () => {
   });
 
   it('has a fixed form: changing it needs a new SELECTION_VERSION', () => {
-    expect(id([])).toBe('664c6da5cc60a059');
-    expect(id(['--project', 'app', 'webhooks', '--grep', '@regression'])).toBe('e77c7ec4a3fa56d8');
+    expect(id([])).toBe('b488dd366912cf7c');
+    expect(id(['--project', 'app', 'webhooks', '--grep', '@regression'])).toBe('f1e66cc1c2f05052');
   });
 });
 
@@ -274,6 +278,13 @@ describe('file filters', () => {
 });
 
 describe('the rest of the selection', () => {
+  it('counts --browser: another browser tests another surface', () => {
+    expect(select(['--browser', 'webkit']).browser).toBe('webkit');
+    expect(id(['--browser', 'webkit'])).not.toBe(id(['--browser', 'firefox']));
+    expect(id(['--browser=webkit', '--browser', 'firefox'])).toBe(id(['--browser', 'firefox']));
+    expect(select(['--browser', 'webkit'], { scopeOverride: 'full' }).browser).toBeNull();
+  });
+
   it('counts repeatEach above 1, the shard of a run written by one shard, and the config name', () => {
     expect(select([], { repeatEach: 3 }).repeatEach).toBe(3);
     expect(id([], { repeatEach: 3 })).not.toBe(id([]));
@@ -369,6 +380,31 @@ describe('sealing', () => {
   });
 });
 
+describe('the recorded form', () => {
+  const required = ((schema['$defs'] as Record<string, Record<string, unknown>>)['Selection']?.['required'] ?? []) as string[];
+
+  it('lists its keys in the order of the schema, whatever the selection', () => {
+    expect(required.length).toBeGreaterThan(0);
+    expect(Object.keys(select([]))).toEqual(required);
+    expect(Object.keys(select(['--project', 'app', '--shard', '1/2', '--repeat-each', '2']))).toEqual(required);
+    expect(Object.keys(select(null))).toEqual(required);
+    expect(Object.keys(unknownSelection())).toEqual(required);
+  });
+
+  it('gives a selection Loupe could not read no id, and never compares it', () => {
+    expect(unknownSelection()).toMatchObject({ id: null, source: 'unknown', notComparable: ['unknown'] });
+  });
+});
+
+describe('the warnings of a selection', () => {
+  it('names the unknown options once, and says when a selection could not be read, except for an IDE run', () => {
+    expect(selectionWarnings(select([]), { ide: false })).toEqual([]);
+    expect(selectionWarnings(select(['--future', '--other']), { ide: false })).toEqual([unknownOptionsWarning(['--future', '--other'])]);
+    expect(selectionWarnings(unknownSelection(), { ide: false })).toEqual([UNREADABLE_SELECTION_WARNING]);
+    expect(selectionWarnings(unknownSelection(), { ide: true })).toEqual([]);
+  });
+});
+
 describe('the script label', () => {
   it('is the npm script, never npx', () => {
     expect(scriptLabel({ npm_lifecycle_event: 'test:regression' })).toBe('test:regression');
@@ -401,6 +437,7 @@ describe('the option roles', () => {
     '-G': () => [id([]), id(['-G', '@x'])],
     '-gv': () => [id([], { version: '1.52.0' }), id(['-gv', '@x'], { version: '1.52.0' })],
     '--grep-invert': () => [id([]), id(['--grep-invert', '@x'])],
+    '--browser': () => [id([]), id(['--browser', 'webkit'])],
     '--no-deps': () => [id(['--project', 'app']), id(['--project', 'app', '--no-deps'])],
     '--project': () => [id([]), id(['--project', 'app'])],
     '--repeat-each': () => [id([]), id(['--repeat-each', '2'], { repeatEach: 2 })],

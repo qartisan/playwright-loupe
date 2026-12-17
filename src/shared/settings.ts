@@ -1,6 +1,6 @@
 /**
  * Renderer settings: presentation choices injected next to the report data.
- * Not part of the data contract (see "Renderer settings" in docs/schema/v1.md).
+ * Not part of the data contract (see "Renderer settings" in docs/schema/v2.md).
  * In src/shared: the core writes them, the renderer reads them, and the
  * renderer never imports src/core.
  */

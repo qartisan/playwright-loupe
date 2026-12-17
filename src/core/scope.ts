@@ -1,4 +1,4 @@
-import type { RunScope } from '../schema/v1.js';
+import type { RunScope } from '../schema/v2.js';
 import { isBelow } from './support.js';
 
 /**
@@ -22,7 +22,7 @@ import { isBelow } from './support.js';
  *   internal config; a plain run already leaves those projects out of
  *   `config.filteredProjects`.
  *
- * Limits are documented in docs/schema/v1.md ("Run scope").
+ * Limits are documented in docs/schema/v2.md ("Run scope").
  */
 
 /** Reasons, in the order they are reported. */
@@ -79,7 +79,8 @@ interface OptionSpec {
  */
 const OPTIONS: Readonly<Record<string, OptionSpec>> = {
   '--add-reporter': { kind: 'value', role: 'none' }, // 1.63
-  '--browser': { kind: 'value', role: 'none' },
+  // Another browser tests another surface: part of the selection.
+  '--browser': { kind: 'value', role: 'select' },
   '-c': { kind: 'value', role: 'select', long: '--config' },
   // The selection keeps the config file's name, read from the resolved config.
   '--config': { kind: 'value', role: 'select' },

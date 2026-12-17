@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { LoupeReport } from '../src/schema/v1.js';
+import type { LoupeReport } from '../src/schema/v2.js';
 import { SCOPE_CONFIG, SCOPE_DEFAULT_CONFIG, assertBuilt, playwright, readReport } from './helpers/fixtures.js';
 
 const { version } = createRequire(import.meta.url)('@playwright/test/package.json') as { version: string };

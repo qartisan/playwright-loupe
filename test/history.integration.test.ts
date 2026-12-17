@@ -15,7 +15,7 @@ const CLI = path.join(ROOT, 'node_modules', '@playwright', 'test', 'cli.js');
 /** The CI markers of `detectCi`: they decide the origin and the run id. */
 const CI_MARKERS = ['CI', 'GITHUB_ACTIONS', 'GITLAB_CI', 'TF_BUILD', 'CIRCLECI', 'JENKINS_URL', 'BITBUCKET_BUILD_NUMBER', 'BUILDKITE', 'TRAVIS'];
 /**
- * The commit and branch variables of `detectGit` (docs/schema/v1.md, "Git and
+ * The commit and branch variables of `detectGit` (docs/schema/v2.md, "Git and
  * CI detection"). They are read without their provider's marker, so this
  * repository's own CI (GITHUB_SHA) would put its commit in the snapshot.
  */

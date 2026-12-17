@@ -1,4 +1,4 @@
-import type { TestCase } from '../schema/v1.js';
+import type { TestCase } from '../schema/v2.js';
 import type { Route } from './router.js';
 
 /**

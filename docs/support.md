@@ -57,7 +57,7 @@ Loupe uses these when they are available, without raising the floors.
 | `TestStep.subtitle` | 1.63 | `Step.subtitle` is `null`, and the target of an action is part of the step title. Secret redaction reads the target from the title. |
 | `serial` annotation on `describe.serial` tests | 1.63 | No `serial` annotation; a test that did not run because an earlier test of its group failed still gets the generic skip reason. |
 | `config.filteredProjects` | 1.64 | `--project` is detected from the command line and the projects present in the run. |
-| `default: false` on a project | 1.64 | Does not exist before 1.64. On 1.64 and later, Loupe reads it from Playwright's internal config; if that ever stops working, a plain run is still `full`, but with `--project` every configured project is the reference ([Default projects](schema/v1.md#default-projects)). |
+| `default: false` on a project | 1.64 | Does not exist before 1.64. On 1.64 and later, Loupe reads it from Playwright's internal config; if that ever stops working, a plain run is still `full`, but with `--project` every configured project is the reference ([Default projects](schema/v2.md#default-projects)). |
 
 ### Retry rules and retry strategies
 

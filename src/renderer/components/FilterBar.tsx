@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import type { Outcome } from '../../schema/v1.js';
+import type { Outcome } from '../../schema/v2.js';
 import type { HistoryState } from '../../shared/history.js';
 import { STATE_HELP, STATE_LABEL, stateHelpId } from '../history.js';
 import type { Colors } from './widgets.js';

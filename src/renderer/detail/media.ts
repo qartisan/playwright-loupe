@@ -1,4 +1,4 @@
-import type { Attachment, ComparisonRole } from '../../schema/v1.js';
+import type { Attachment, ComparisonRole } from '../../schema/v2.js';
 import { shellQuote } from './rerun.js';
 
 /**

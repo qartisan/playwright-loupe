@@ -1,5 +1,5 @@
 import { gzipSync } from 'node:zlib';
-import type { LoupeReport } from '../../schema/v1.js';
+import type { LoupeReport } from '../../schema/v2.js';
 import {
   EMBEDDED_EXTRACTS,
   EMBEDDED_HISTORY_VERSION,

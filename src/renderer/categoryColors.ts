@@ -1,4 +1,4 @@
-import type { CategoryDefinition } from '../schema/v1.js';
+import type { CategoryDefinition } from '../schema/v2.js';
 import { NEUTRAL_ENTRY, paletteEntryByReference } from '../shared/palette.js';
 import { deriveTriplet, isHex, type Triplet } from '../shared/color.js';
 

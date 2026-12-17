@@ -94,7 +94,7 @@ There is no `show` command (abandoned, see Architecture): traces open with `npx 
 Claude Code prepares and verifies a release; the maintainer runs `npm version`, `npm publish`, the tag and every push. The full procedure, its checks and the recovery steps are in [`docs/releasing.md`](docs/releasing.md).
 
 - **Choosing the version.** Patch for fixes and improvements, minor for a new version line, as practiced since 0.1.0. `1.0.0` is not on the table until the history design (phase 2) is settled.
-- **`schemaVersion` is independent** from the package version (`src/schema/v1.ts`, policy in `docs/schema/v1.md`). It changes only with the JSON shape, noted in the CHANGELOG. A change in how signatures are computed keeps `schemaVersion` but always gets a CHANGELOG note.
+- **`schemaVersion` is independent** from the package version (`src/schema/v2.ts`, policy in `docs/schema/v2.md`). It changes only with the JSON shape, noted in the CHANGELOG. A change in how signatures are computed keeps `schemaVersion` but always gets a CHANGELOG note.
 - **CI**: seven jobs in `ci.yml` (lockfile Playwright on Node 22 and 24, 1.52 and 1.57 on Node 22, latest on Node 24, history on Windows, demo), all green before a release, even when a job is red for an environment reason; `weekly.yml` runs the latest Playwright every week. Both call `checks.yml`.
 - **Minor release**: check the supported floor against the policy with the npm `time` field before preparing it (`docs/releasing.md`, step 4).
 - **Phase 2 lives on `feat/history`.** `main` stays releasable for 0.3.x patches, released from `main`; after each one the maintainer merges `main` into `feat/history`. Phase 2 work never goes to `main` directly.

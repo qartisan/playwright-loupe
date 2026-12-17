@@ -8,7 +8,7 @@ import { TOKENS } from '../fixtures/retry-rules/conditions.js';
 import { CI_PROVIDERS } from '../src/core/metadata.js';
 import { isBelow } from '../src/core/support.js';
 import { ATTEMPT_CODES, OUTCOME_CODES, type HistoryRunFile } from '../src/schema/history-v1.js';
-import type { LoupeReport } from '../src/schema/v1.js';
+import type { LoupeReport } from '../src/schema/v2.js';
 import { REPORT_WRITTEN, assertBuilt, playwright, readCapture, readReport } from './helpers/fixtures.js';
 
 /**

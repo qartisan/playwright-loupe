@@ -9,7 +9,7 @@ import { deriveEmbedded, deriveWithinBudget } from '../../src/core/history/embed
 import { extract } from '../../src/core/history/runFile.js';
 import type { EmbeddedHistory, HistoryRun, HistoryRunFile, HistoryTest, RunNotes } from '../../src/schema/history-v1.js';
 import type { NotesFileStatus } from '../../src/schema/notes-v1.js';
-import type { LoupeReport, Stats, TestCase } from '../../src/schema/v1.js';
+import type { LoupeReport, Stats, TestCase } from '../../src/schema/v2.js';
 import { makeRunFile } from './history.js';
 import { random, repeatedReport, simulateWindow } from './history-sim.js';
 

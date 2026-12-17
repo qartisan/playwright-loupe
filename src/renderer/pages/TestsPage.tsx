@@ -1,6 +1,6 @@
 import { Component, Fragment } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { LoupeReport, TestCase } from '../../schema/v1.js';
+import type { LoupeReport, TestCase } from '../../schema/v2.js';
 import { categoryColorMap } from '../categoryColors.js';
 import { CategoryBadge } from '../components/CategoryBadge.js';
 import { FacetMenus, FilterChips } from '../components/FilterBar.js';

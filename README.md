@@ -39,7 +39,7 @@ export default defineConfig({
 });
 ```
 
-After a run, open `loupe-report/index.html`. The raw data is in `loupe-report/report.json`, with attachments in `loupe-report/data/`. Its format is documented in [`docs/schema/v1.md`](docs/schema/v1.md), with a [JSON Schema](docs/schema/report-v1.schema.json) and TypeScript types (`import type { LoupeReport } from '@qartisan/playwright-loupe'`).
+After a run, open `loupe-report/index.html`. The raw data is in `loupe-report/report.json`, with attachments in `loupe-report/data/`. Its format is documented in [`docs/schema/v2.md`](docs/schema/v2.md), with a [JSON Schema](docs/schema/report-v2.schema.json) and TypeScript types (`import type { LoupeReport } from '@qartisan/playwright-loupe'`).
 
 A run that broke outside its tests (a spec file that fails to import, a failing global setup) is reported in `run.errors`, even when no test ran.
 
@@ -75,7 +75,7 @@ The report is a single self-contained HTML file. It works offline, straight from
   <img alt="Screenshot comparison of a failed toHaveScreenshot test, in Side by side mode: the expected product card with a green Add to cart button next to the actual one with a blue button." src="https://raw.githubusercontent.com/qartisan/playwright-loupe/main/docs/images/test-detail-light.png">
 </picture>
 
-- **Header:** the run's verdict and status counts, its start, duration and environment; the shortcuts and theme controls stay top-right at every width. A [partial run](docs/schema/v1.md#run-scope) shows a pill after the verdict, "Partial: grep filter" ("+2" with more reasons, "Partial" alone on narrow screens), which opens the run details (`#/run-details`) where every reason is listed.
+- **Header:** the run's verdict and status counts, its start, duration and environment; the shortcuts and theme controls stay top-right at every width. A [partial run](docs/schema/v2.md#run-scope) shows a pill after the verdict, "Partial: grep filter" ("+2" with more reasons, "Partial" alone on narrow screens), which opens the run details (`#/run-details`) where every reason is listed.
 - **Overview:** verdict with pass rate, run errors first when the run broke outside its tests, [common failure points](#common-failure-points), error categories, project cards, and the run details in three groups: Run (scope, CI, workers, shard), Code (commit, short with a copy button; branch; repository) and Environment (Playwright, Loupe, Node, OS). Empty values are left out.
 - **Errors:** every error group, built from normalized error signatures, with the failed / flaky split and links to the affected tests. Groups [only seen after a test timeout](#groups-only-seen-after-a-test-timeout) are folded at the end. A group page has previous / next buttons: from a category, they stay within that category.
 - **Test detail:** title path, outcome, project, `file:line`, tags, annotations and dimensions, then one tab per attempt (the last failing attempt first; `?attempt=` in the URL): errors with Expected / Received and diffs highlighted and the code snippet, steps (`test.step` and failing steps, the failing path expanded; "Show all steps" for hooks, fixtures and API calls), attachments, stdout and stderr. Previous / next walk the Tests view's current list.
@@ -249,7 +249,7 @@ In stacks, error messages, stdout and stderr, step titles, annotations and inlin
 - A home directory of one segment (`/app`, `/root`) holds no user name: it is only masked at a path boundary, and not in code snippets, so that `page.goto('/app/items')` stays as written.
 - A tag follows the rules of other text, so a tag written in a title can read differently in the list of tags and in the title.
 
-The rules are in [Paths in text](docs/schema/v1.md#paths-in-text).
+The rules are in [Paths in text](docs/schema/v2.md#paths-in-text).
 
 **Attachments are not altered**: traces, screenshots and videos contain typed values and visible secrets, and traces keep the absolute paths they recorded, so a report with traces must be treated as private. Snippets (source excerpts around errors) are left as they are: they come from your repository. See [Secret redaction](docs/config.md#secret-redaction).
 

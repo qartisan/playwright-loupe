@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CHIP_CAP, chipFilters, collapsedChips, isChipActive, reportChips, testChips } from '../src/renderer/filters/chips.js';
 import { filterContext } from '../src/renderer/filters/match.js';
 import { EMPTY_FILTERS, parseFilters, serializeFilters, type FilterState } from '../src/renderer/filters/url.js';
-import type { DimensionDefinition } from '../src/schema/v1.js';
+import type { DimensionDefinition } from '../src/schema/v2.js';
 
 const DIMENSIONS: DimensionDefinition[] = [
   { name: 'Layer', source: 'tag', key: 'layer', values: ['api', 'ui'] },

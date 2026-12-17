@@ -22,7 +22,7 @@ import {
   type FacetId,
   type FilterState,
 } from '../src/renderer/filters/url.js';
-import type { Attempt, AttemptStatus, LoupeError, LoupeReport, TestCase } from '../src/schema/v1.js';
+import type { Attempt, AttemptStatus, LoupeError, LoupeReport, TestCase } from '../src/schema/v2.js';
 
 let nextId = 1;
 

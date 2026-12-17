@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SCOPE_REASONS } from '../src/core/scope.js';
 import { ciText, partialPillText, runDetails, scopeText, shardText } from '../src/renderer/runDetails.js';
-import type { LoupeReport } from '../src/schema/v1.js';
+import type { LoupeReport } from '../src/schema/v2.js';
 
 type RunPart = Pick<LoupeReport, 'run' | 'generator'>;
 

@@ -1,4 +1,4 @@
-import type { Run } from '../schema/v1.js';
+import type { Run } from '../schema/v2.js';
 
 type Env = Readonly<Record<string, string | undefined>>;
 

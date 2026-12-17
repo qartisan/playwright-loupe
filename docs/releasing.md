@@ -24,7 +24,7 @@ The version-bump commit (step 5) is not tested by CI before publication, since i
 In `CHANGELOG.md`:
 
 - `## [Unreleased]` becomes `## [<version>] - <YYYY-MM-DD>` (ASCII hyphen), under a new empty `## [Unreleased]`.
-- When the JSON shape is unchanged, the entry opens with "No change to the JSON shape: `schemaVersion` stays 1." A change in how signatures are computed always gets a note, even though it keeps `schemaVersion`.
+- When the JSON shape is unchanged, the entry opens with "No change to the JSON shape: `schemaVersion` stays <N>.", the current version (1 on 0.3.x, 2 from 0.4.0). A change in how signatures are computed always gets a note, even though it keeps `schemaVersion`.
 - At the bottom, `[Unreleased]` compares from the new tag, and a new line above the previous version's compares the two tags:
 
 ```
@@ -147,7 +147,7 @@ test('fails', () => { expect(1 + 1).toBe(3); });
 npx playwright test
 ```
 
-Expected: exit code 1 (one test fails on purpose), `Loupe report written to loupe-report`, and `loupe-report/` with `index.html`, `report.json` and `data/`. The report data in `index.html` has `schemaVersion` 1 and `generator.version` `<version>`. Remove `<tmp>` afterwards. The tarball goes to `<tmp>`, not the repository root: `*.tgz` is ignored by git, but tarballs left there pile up.
+Expected: exit code 1 (one test fails on purpose), `Loupe report written to loupe-report`, and `loupe-report/` with `index.html`, `report.json` and `data/`. The report data in `index.html` has the `schemaVersion` of the release line (1 on 0.3.x, 2 from 0.4.0) and `generator.version` `<version>`. Remove `<tmp>` afterwards. The tarball goes to `<tmp>`, not the repository root: `*.tgz` is ignored by git, but tarballs left there pile up.
 
 The version is not published yet at this point, so npm installs the tarball; a tarball carrying an already published version may be taken as installed and not reinstalled in a consumer project.
 
@@ -251,6 +251,10 @@ When `main` already holds unreleased work that must not ship yet, and a fix must
 2. Commit the fix on that branch, push it and wait for CI (it runs on every branch).
 3. Follow the steps above from that worktree and branch: the CHANGELOG, CI, pre-flight (with `release/<version>` in place of `main`), `npm version patch`, publish, then `git push --follow-tags` of the branch.
 4. Merge `release/<version>` into `main`. In the CHANGELOG, `main`'s `## [Unreleased]` entries stay above the new `## [<version>]` section, and the link lines at the bottom take the branch's. Then remove the worktree (`git worktree remove ../playwright-loupe-<version>`).
+
+## Merging `main` into `feat/history`
+
+After each 0.3.x patch, the maintainer merges `main` into `feat/history`. On that branch, `docs/schema/v1.md` and `docs/schema/report-v1.schema.json` are frozen copies of 0.3.3: only fixes made on `main` reach them, through the merge. Git does not carry such a fix over to `docs/schema/v2.md` or `docs/schema/report-v2.schema.json`: make it there by hand, in the merge commit or right after it. Released CHANGELOG sections are never rewritten, and they keep their links to v1.
 
 ## What a release never includes
 

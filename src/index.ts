@@ -21,4 +21,4 @@ export type {
   Theme,
 } from './config/types.js';
 export type { RendererSettings } from './shared/settings.js';
-export type * from './schema/v1.js';
+export type * from './schema/v2.js';

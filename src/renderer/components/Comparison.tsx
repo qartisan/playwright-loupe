@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 import { useEffect, useId, useState } from 'preact/hooks';
-import type { Attachment, ComparisonRole } from '../../schema/v1.js';
+import type { Attachment, ComparisonRole } from '../../schema/v2.js';
 import { MODE_LABELS, comparisonModes, fileHref, pickMode, type ComparisonMode, type ComparisonSet } from '../detail/media.js';
 import { MediaImage, MissingMedia } from './Media.js';
 

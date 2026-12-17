@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { LoupeReport } from '../src/schema/v1.js';
+import type { LoupeReport } from '../src/schema/v2.js';
 import { analyzeHistory, decodeHistory, type HistoryAnalysis } from '../src/shared/history.js';
 import { HISTORY_SCENARIOS, historyScenario, type HistoryScenario } from './helpers/history-scenarios.js';
 

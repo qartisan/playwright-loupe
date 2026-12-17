@@ -17,7 +17,7 @@
  * "Flaky" keeps Playwright's meaning: passed on retry, within one run.
  */
 import { EMBEDDED_HISTORY_VERSION, type EmbeddedHistory, type EmbeddedRun, type HistoryRun } from '../schema/history-v1.js';
-import type { LoupeReport, Outcome } from '../schema/v1.js';
+import type { LoupeReport, Outcome } from '../schema/v2.js';
 import { passRate } from './stats.js';
 
 /** The failure states of a failing test, and Fixed, in the order the facet and the dashboard show them. */

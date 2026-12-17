@@ -1,5 +1,5 @@
 import type { CategoryMode, CategoryTarget, ResolvedCategoryRule } from '../config/types.js';
-import type { CategoryDefinition } from '../schema/v1.js';
+import type { CategoryDefinition } from '../schema/v2.js';
 import { NEUTRAL_ENTRY, PALETTE_ENTRIES, paletteReference } from '../shared/palette.js';
 import { httpStatus } from './http.js';
 

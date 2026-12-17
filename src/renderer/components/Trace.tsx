@@ -1,4 +1,4 @@
-import type { Attachment } from '../../schema/v1.js';
+import type { Attachment } from '../../schema/v2.js';
 import { attemptLabel } from '../detail/attempts.js';
 import { absoluteFilePath, fileHref, traceCommand, traceHelp, traceViewerFolder, traceViewerHref } from '../detail/media.js';
 import { CopyButton } from './CopyButton.js';

@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useMemo } from 'preact/hooks';
-import type { CategoryDefinition, LoupeReport, RunError, TestCase } from '../../schema/v1.js';
+import type { CategoryDefinition, LoupeReport, RunError, TestCase } from '../../schema/v2.js';
 import { categoryStyle } from '../categoryColors.js';
 import {
   NO_CATEGORY,

@@ -1,8 +1,8 @@
-import type { Step } from '../../schema/v1.js';
+import type { Step } from '../../schema/v2.js';
 
 /**
  * The step tree of the test detail. The report keeps every step
- * (docs/schema/v1.md, Step); the default view shows `test.step` steps and
+ * (docs/schema/v2.md, Step); the default view shows `test.step` steps and
  * every step with an error, with the ancestors needed to place them. "Show
  * all" shows every category.
  *

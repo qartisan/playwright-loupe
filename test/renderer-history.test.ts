@@ -30,7 +30,7 @@ import {
   type ReportHistory,
 } from '../src/renderer/history.js';
 import type { EmbeddedRun, Trimmed } from '../src/schema/history-v1.js';
-import type { LoupeReport } from '../src/schema/v1.js';
+import type { LoupeReport } from '../src/schema/v2.js';
 
 /** The default notes file, as the block names it. */
 const N = 'loupe.notes.json';

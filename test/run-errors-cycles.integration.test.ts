@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { LoupeReport } from '../src/schema/v1.js';
+import type { LoupeReport } from '../src/schema/v2.js';
 import { LOAD_ERROR_CONFIG, ROOT, assertBuilt, readReport } from './helpers/fixtures.js';
 
 const CLI = path.join(ROOT, 'node_modules', '@playwright', 'test', 'cli.js');

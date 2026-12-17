@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'preact/hooks';
-import type { LoupeReport } from '../../schema/v1.js';
+import type { LoupeReport } from '../../schema/v2.js';
 import { categoryColorMap } from '../categoryColors.js';
 import { CategoryDetails, FoldedGroups, GroupList, RunErrorItem, Widget } from '../components/widgets.js';
 import { categoryCounts, rankGroups, splitAfterTimeout, type ErrorGroup } from '../dashboard.js';

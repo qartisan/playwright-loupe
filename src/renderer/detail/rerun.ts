@@ -1,4 +1,4 @@
-import type { TestCase } from '../../schema/v1.js';
+import type { TestCase } from '../../schema/v2.js';
 import { REDACTED } from '../../shared/redaction.js';
 
 /**

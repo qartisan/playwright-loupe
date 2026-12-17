@@ -107,6 +107,24 @@ exports[`fixture suite with the built reporter > matches the normalized snapshot
     "notes": [],
     "scope": "full",
     "scopeReasons": [],
+    "selection": {
+      "browser": null,
+      "config": "playwright.config.ts",
+      "files": [],
+      "grep": [],
+      "grepInvert": [],
+      "id": "b488dd366912cf7c",
+      "noDeps": false,
+      "notComparable": [],
+      "projects": null,
+      "repeatEach": null,
+      "script": null,
+      "shard": null,
+      "source": "command",
+      "testList": null,
+      "testListInvert": null,
+      "unknownOptions": [],
+    },
     "shard": null,
     "stats": {
       "failed": 38,
@@ -117,7 +135,7 @@ exports[`fixture suite with the built reporter > matches the normalized snapshot
     },
     "status": "failed",
   },
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "tests": [
     {
       "annotations": [],

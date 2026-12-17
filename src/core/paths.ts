@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { LoupeReport } from '../schema/v1.js';
+import type { LoupeReport } from '../schema/v2.js';
 import { frameBody, isFrameLine } from '../shared/frames.js';
 import { renameDimensions } from './dimensions.js';
 

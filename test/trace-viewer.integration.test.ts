@@ -71,8 +71,11 @@ describe('the bundled trace viewer in a real run', () => {
     expect(bundled.status, bundled.output).toBe(0);
     const report = readReport(bundled.folder, bundled.output);
     expect(schemaErrors(report)).toEqual([]);
-    expect(report.schemaVersion).toBe(1);
-    expect(readFileSync(path.join(bundled.folder, 'report.json'), 'utf8')).not.toMatch(/trace-?viewer/i);
+    expect(report.schemaVersion).toBe(2);
+    // The fixture config's own name is the selection's `config`; nothing else may name the viewer.
+    const written = JSON.parse(readFileSync(path.join(bundled.folder, 'report.json'), 'utf8')) as typeof report;
+    expect(written.run.selection.config).toBe(path.basename(VIEWER_CONFIG));
+    expect(JSON.stringify({ ...written, run: { ...written.run, selection: { ...written.run.selection, config: null } } })).not.toMatch(/trace-?viewer/i);
     expect(report.tests[0]?.attempts[0]?.attachments.map((attachment) => attachment.kind)).toContain('trace');
   });
 

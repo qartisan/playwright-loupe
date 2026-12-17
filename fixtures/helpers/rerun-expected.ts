@@ -1,5 +1,5 @@
 import { homedir } from 'node:os';
-import type { TestCase } from '../../src/schema/v1.js';
+import type { TestCase } from '../../src/schema/v2.js';
 import { REDACTED } from '../../src/shared/redaction.js';
 import { FIXTURE_SECRET } from '../redaction-values.js';
 

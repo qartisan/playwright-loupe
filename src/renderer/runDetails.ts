@@ -1,4 +1,4 @@
-import type { LoupeReport } from '../schema/v1.js';
+import type { LoupeReport } from '../schema/v2.js';
 
 /**
  * The Overview's Run details: run metadata from `run` and `generator`, as
@@ -7,7 +7,7 @@ import type { LoupeReport } from '../schema/v1.js';
  * unit-tested in Node.
  */
 
-/** Reasons a run is partial (docs/schema/v1.md, "Run scope"). Unknown reasons are shown as is. */
+/** Reasons a run is partial (docs/schema/v2.md, "Run scope"). Unknown reasons are shown as is. */
 const SCOPE_REASON_LABELS: Record<string, string> = {
   env: 'LOUPE_RUN_SCOPE=partial',
   'file-filter': 'file filter',

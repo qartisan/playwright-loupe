@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Attachment } from '../../schema/v1.js';
+import type { Attachment } from '../../schema/v2.js';
 import { attemptMedia, fileHref, viewerItems, type ViewerItem } from '../detail/media.js';
 import { currentLocation } from '../navigation.js';
 import { isTextField } from '../shortcuts.js';

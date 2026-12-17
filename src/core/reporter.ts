@@ -5,11 +5,11 @@ import path from 'node:path';
 import type { FullConfig, FullResult, Reporter, Suite, TestError } from '@playwright/test/reporter';
 import { loadConfig } from '../config/index.js';
 import type { LoupeReporterOptions, ResolvedConfig } from '../config/types.js';
-import type { RunScope } from '../schema/v1.js';
-import type { LoupeReport } from '../schema/v1.js';
+import type { RunScope } from '../schema/v2.js';
+import type { LoupeReport } from '../schema/v2.js';
 import { buildReport } from './build.js';
 import type { EmbeddedHistory } from '../schema/history-v1.js';
-import { historyRunId } from './history/detect.js';
+import { detectOrigin, historyRunId } from './history/detect.js';
 import { deriveWithinBudget } from './history/embed.js';
 import { notesByRun, notesPath, readNotes, type NotesRead } from './history/notes.js';
 import { createReplay, readHistory, windowOfStream, type HistoryRead } from './history/read.js';
@@ -20,6 +20,7 @@ import { injectData, injectHistory, injectSettings, type RendererSettings } from
 import { detectGit } from './metadata.js';
 import { secretValues } from './redact.js';
 import { SCOPE_ENV, parseScopeOverride } from './scope.js';
+import { selectionWarnings } from './selection.js';
 import { playwrightVersionWarning } from './support.js';
 import { TRACE_VIEWER_FOLDER, bundleTraceViewer, findPlaywrightCore } from './traceViewer.js';
 import { generatorVersion } from './version.js';
@@ -181,8 +182,12 @@ export class LoupeReporter implements Reporter {
       runErrors: this.runErrors,
       redact: { mode: this.loupeConfig.redact.mode, patterns: this.loupeConfig.redact.patterns, values: this.secretValues },
       home: homedir(),
+      merged: this.merged,
+      configDir: this.projectDir(this.config),
       ...(this.localGit ? { localGit: { git: await this.localGit, merged: this.merged } } : {}),
     });
+    const ide = detectOrigin({ env: process.env, argv: process.argv, configArgv: (this.config as { argv?: string[] }).argv }) === 'ide';
+    for (const warning of selectionWarnings(report.run.selection, { ide })) console.warn(warning);
     // The window of the stream the report belongs to; read again if the stream guessed at the start was not it.
     const history = await this.finishHistoryRead(report, this.config);
     const notes = this.notesRead ? await this.notesRead : null;

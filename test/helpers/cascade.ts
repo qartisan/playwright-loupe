@@ -1,5 +1,5 @@
 import { BUILT_IN_RULES, UNCATEGORIZED_COLOR } from '../../src/core/categories.js';
-import type { Attempt, AttemptStatus, LoupeError, LoupeReport, Outcome, Stats, TestCase } from '../../src/schema/v1.js';
+import type { Attempt, AttemptStatus, LoupeError, LoupeReport, Outcome, Stats, TestCase } from '../../src/schema/v2.js';
 
 /**
  * A synthetic cascade: an anonymized report shaped like a real one where one
@@ -183,7 +183,7 @@ export function cascadeReport(): LoupeReport {
   }
   const categories = ['Server error', 'Network', 'Assertion', 'Timeout'].map((name) => ({ name, color: color(name), builtIn: true }));
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generator: { name: 'playwright-loupe', version: '0.0.0-cascade' },
     run: {
       id: '00000000-0000-4000-8000-00000000ca5c',
@@ -192,6 +192,24 @@ export function cascadeReport(): LoupeReport {
       status: 'failed',
       scope: 'full',
       scopeReasons: [],
+      selection: {
+        id: 'b488dd366912cf7c',
+        source: 'command',
+        projects: null,
+        noDeps: false,
+        grep: [],
+        grepInvert: [],
+        files: [],
+        testList: null,
+        testListInvert: null,
+        browser: null,
+        repeatEach: null,
+        shard: null,
+        config: 'playwright.config.ts',
+        unknownOptions: [],
+        script: null,
+        notComparable: [],
+      },
       playwrightVersion: '1.64.0',
       workers: 4,
       shard: null,

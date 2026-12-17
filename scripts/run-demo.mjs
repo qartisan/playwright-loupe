@@ -4,7 +4,7 @@
 // Playwright exits with code 1 for test failures but also for config or
 // reporter errors, so the exit code alone cannot tell "intended failures" from
 // "broken pipeline". This script accepts exit code 1 only when the Loupe
-// reporter wrote a fresh schema v1 report in which:
+// reporter wrote a fresh schema v2 report in which:
 //   - every test has its intended outcome (the lists below), and nothing else fails;
 //   - there is no run error;
 //   - skip reasons, "Not run", an error group shared by several tests, the
@@ -103,7 +103,7 @@ const name = (test) => [test.project, ...test.suitePath, test.title].join(' › 
 const isFailing = (attempt) => attempt.status === 'failed' || attempt.status === 'timedOut' || attempt.status === 'interrupted';
 
 check(status === 1, `Playwright exit code is ${status}, expected 1`);
-check(report.schemaVersion === 1, `schemaVersion is ${report.schemaVersion}, expected 1`);
+check(report.schemaVersion === 2, `schemaVersion is ${report.schemaVersion}, expected 2`);
 for (const error of report.run.errors) problems.push(`unexpected run error: ${error.message.split('\n')[0]}`);
 check(
   report.tests.length >= TEST_COUNT.min && report.tests.length <= TEST_COUNT.max,

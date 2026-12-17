@@ -6,7 +6,7 @@ import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_RENDERER_SETTINGS, injectData, injectSettings } from '../src/core/inject.js';
 import { NOT_RUN_EXPLANATION } from '../src/renderer/skip.js';
-import type { LoupeReport, TestCase } from '../src/schema/v1.js';
+import type { LoupeReport, TestCase } from '../src/schema/v2.js';
 import { TEXT_CONTRAST } from '../src/shared/color.js';
 import { textContrasts } from './helpers/contrast.js';
 import { ROOT, assertBuilt } from './helpers/fixtures.js';

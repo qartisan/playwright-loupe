@@ -2,11 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0, minor versions may contain breaking changes. The JSON report has its own version (`schemaVersion`), see [`docs/schema/v1.md`](docs/schema/v1.md#versioning-policy).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0, minor versions may contain breaking changes. The JSON report has its own version (`schemaVersion`), see [`docs/schema/v2.md`](docs/schema/v2.md#versioning-policy).
 
 ## [Unreleased]
 
-No change to the JSON shape: `schemaVersion` stays 1. Run history is a second contract, with its own `historyVersion` (1), and the notes file a third, with its own `notesVersion` (1).
+The JSON report moves to `schemaVersion` 2 (see Changed). Run history is a second contract, with its own `historyVersion` (1), and the notes file a third, with its own `notesVersion` (1).
 
 ### Added
 
@@ -34,8 +34,17 @@ No change to the JSON shape: `schemaVersion` stays 1. Run history is a second co
 - **A failing test's state in its detail header**, right after its status, as the Tests view's chip: a link to the History section, where the state now leads, larger and bold. States have no colour of their own.
 - **A byte budget for the embedded history**: the larger of 40 kB and 8 bytes per test, gzipped. A history of ordinary runs takes about 8 kB at 5,000 tests, one with an incident in every run under 30 kB (estimates on a calibrated model until real history data exists). Over the budget, the report leaves out the oldest error texts, then the errors of the oldest runs, then the other streams, then the oldest runs, only as far as needed, and says so: a note at the top of the history ("To keep the report small, this history leaves out the error details of runs started before 3 November 2026 at 14:03 CET"), "Error details of this run were left out to keep the report small" in a run's details (never "no error"), the number of error texts kept, the streams left out, and a note on the Overview when runs were left out, as states can change. See [Size](docs/history.md#size).
 
+### Changed
+
+- **JSON report, schema v2** (`schemaVersion: 2`). A consumer of `report.json` from 0.3.x now sees `schemaVersion` 2 and one new, always present field, `run.selection`. Nothing else in the shape changes: a v1 reader works on a v2 report once it accepts version 2 and ignores `run.selection`. See the [changes from v1](docs/schema/v2.md#changes-from-v1).
+  - `run.selection` records what chose the tests of the run, read from the `playwright test` command line and the config. That is the requested projects, `--grep` and `--grep-invert`, the config's top-level `grep`, file filters, test lists, `--browser`, `--no-deps`, `repeatEach`, the shard and the config file's name. It is normalised so that the same command gives the same selection on every machine and OS, and it has an id. It also says why a run is never compared at run level (`notComparable`): `--last-failed`, `--only-changed`, `test.only`, an option unknown to Loupe, an interrupted or timed-out run, a run stopped by `maxFailures`, or a run with no command line to read. It is masked like the rest of the report before its id is computed.
+  - **The schema docs move to v2; v1 stays, frozen.** The documentation is [`docs/schema/v2.md`](docs/schema/v2.md) and the JSON Schema [`docs/schema/report-v2.schema.json`](docs/schema/report-v2.schema.json), whose `$id` is `https://raw.githubusercontent.com/qartisan/playwright-loupe/main/docs/schema/report-v2.schema.json`. [`docs/schema/v1.md`](docs/schema/v1.md) and [`docs/schema/report-v1.schema.json`](docs/schema/report-v1.schema.json) stay at their URLs, as released in 0.3.3, and are no longer updated, so the v1 `$id` and the links of earlier releases keep working. Neither file ships in the package.
+  - **Exported types.** The type names of 0.3.x are kept. `LoupeReport['schemaVersion']` is now `2`, so TypeScript rejects code that compares it with `1`. `Run` gains `selection`. `Selection`, `SelectionPattern`, `SelectionSource` and `PatternOrigin` are new.
+- **Two new warnings on stderr**, one line each: an option of `playwright test` Loupe does not know (its name, never its value), and a run whose test selection could not be read (no `playwright test` command line, outside the VS Code extension, UI mode and watch mode).
+
 ### Fixed
 
+- **On Travis CI, the report had no commit or branch** unless Playwright's own git information was on: Loupe detected Travis CI but never read its variables. It now reads `TRAVIS_COMMIT`, and the branch from `TRAVIS_PULL_REQUEST_BRANCH`, else `TRAVIS_BRANCH`. There is still no remote: Travis CI gives the repository without its host ([Git and CI detection](docs/schema/v2.md#git-and-ci-detection)).
 - **`-gv` on Playwright 1.52 and 1.53 was read as `-g v`**, a grep `v` followed by a file filter, so a run with `-gv @flaky` was reported partial for a file filter it did not have. There `-gv` is `--grep-invert`, as Playwright reads it; from 1.54 it is `-g v` on both sides.
 - **Arguments after `--` made a run partial on Playwright 1.61 and later** (`file-filter`), where Playwright drops them and runs every test file. They still count as file filters before 1.61, as there they are.
 - **An option Loupe does not know** (from a Playwright newer than this Loupe) made the token after it a file filter. The run is now partial with a reason of its own, `unknown-option` ("option unknown to Loupe"), and the token is no longer taken for a file filter.
@@ -57,10 +66,6 @@ No change to the JSON shape: `schemaVersion` stays 1.
 - **An output that masking made longer than 32,768 characters broke the schema.** A `[redacted]` marker is longer than a short `redact.env` value, so an output cut to 32,768 characters could grow past them once masked, and `stdout.text` or `stderr.text` exceeded the `maxLength` of [`report-v1.schema.json`](docs/schema/report-v1.schema.json). The cut now comes after the masking: an output never exceeds 32,768 characters. Affects 0.1.2 to 0.3.2.
 
 ## [0.3.2] - 2026-11-12
-
-### Fixed
-
-- **On Travis CI, the report had no commit or branch** unless Playwright's own git information was on: Loupe detected Travis CI but never read its variables. It now reads `TRAVIS_COMMIT`, and the branch from `TRAVIS_PULL_REQUEST_BRANCH`, else `TRAVIS_BRANCH`. There is still no remote: Travis CI gives the repository without its host ([Git and CI detection](docs/schema/v1.md#git-and-ci-detection)).
 
 No change to the JSON shape: `schemaVersion` stays 1.
 

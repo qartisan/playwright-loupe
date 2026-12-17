@@ -12,7 +12,7 @@ import { EXCLUDE_ENV, buildRunFile, excludeReason, maskedExcludeReason, skipReas
 import { EXTRACT_CHARS, extract, runFileName, streamHash } from '../src/core/history/runFile.js';
 import { GITIGNORE, RUNS_FOLDER, ensureHistoryFolder, writeRunFile } from '../src/core/history/write.js';
 import type { HistoryRunFile } from '../src/schema/history-v1.js';
-import type { Attempt, AttemptStatus, LoupeReport, Outcome, TestCase } from '../src/schema/v1.js';
+import type { Attempt, AttemptStatus, LoupeReport, Outcome, TestCase } from '../src/schema/v2.js';
 import { REDACTED } from '../src/shared/redaction.js';
 import { DEFAULT_REDACT } from '../src/core/redact.js';
 import { NO_NOTES, readRunFile } from './helpers/history.js';
@@ -106,7 +106,7 @@ const testCase = (id: string, outcome: Outcome, attempts: Attempt[], extra: Part
 
 function report(tests: TestCase[], run: Partial<LoupeReport['run']> = {}): LoupeReport {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generator: { name: 'playwright-loupe', version: '0.4.0' },
     run: {
       id: 'report-uuid',
@@ -115,6 +115,24 @@ function report(tests: TestCase[], run: Partial<LoupeReport['run']> = {}): Loupe
       status: 'failed',
       scope: 'full',
       scopeReasons: [],
+      selection: {
+        id: 'b488dd366912cf7c',
+        source: 'command',
+        projects: null,
+        noDeps: false,
+        grep: [],
+        grepInvert: [],
+        files: [],
+        testList: null,
+        testListInvert: null,
+        browser: null,
+        repeatEach: null,
+        shard: null,
+        config: 'playwright.config.ts',
+        unknownOptions: [],
+        script: null,
+        notComparable: [],
+      },
       playwrightVersion: '1.64.1',
       workers: 1,
       shard: null,

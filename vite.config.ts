@@ -4,7 +4,7 @@ import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { DEFAULT_RENDERER_SETTINGS, injectData, injectHistory, injectSettings } from './src/core/inject.js';
-import type { LoupeReport } from './src/schema/v1.js';
+import type { LoupeReport } from './src/schema/v2.js';
 import { HISTORY_SCENARIOS, SCENARIO_HELP, historyScenario, type HistoryScenario } from './test/helpers/history-scenarios.js';
 
 const SAMPLE_JSON = fileURLToPath(new URL('./src/renderer/dev/sample.json', import.meta.url));

@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync }
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { LoupeReport } from '../src/schema/v1.js';
+import type { LoupeReport } from '../src/schema/v2.js';
 import { FIXTURE_CONFIG, ROOT, assertBuilt, findTest, playwright, readReport } from './helpers/fixtures.js';
 import { schemaErrors } from './helpers/schema.js';
 
@@ -74,8 +74,8 @@ describe('sharded fixture suite merged through Loupe', () => {
     expect(mergeStatus).toBe(0);
   });
 
-  it('produces a valid schema v1 report', () => {
-    expect(merged.schemaVersion).toBe(1);
+  it('produces a valid schema v2 report', () => {
+    expect(merged.schemaVersion).toBe(2);
     expect(schemaErrors(merged)).toEqual([]);
   });
 
@@ -99,6 +99,32 @@ describe('sharded fixture suite merged through Loupe', () => {
     });
     expect(merged.run.stats.failed).toBeGreaterThan(0);
     expect(merged.run.stats.flaky).toBeGreaterThan(0);
+  });
+
+  it('records the selection of a merged run: its projects only, from the blobs, the same with or without --config', () => {
+    // merge-reports shows no command line: only the projects that ran are known.
+    expect(merged.run.selection).toEqual({
+      id: expect.stringMatching(/^[0-9a-f]{16}$/),
+      source: 'merge',
+      projects: listed.projects.map((project) => project.name).sort(),
+      noDeps: false,
+      grep: [],
+      grepInvert: [],
+      files: [],
+      testList: null,
+      testListInvert: null,
+      browser: null,
+      repeatEach: null,
+      shard: null,
+      config: null,
+      unknownOptions: [],
+      script: null,
+      notComparable: [],
+    });
+    expect(mergedFromCwd.run.selection).toEqual(merged.run.selection);
+    // An unsharded run of the same projects is another selection: merged runs are compared only with merged runs.
+    expect(listed.run.selection.source).toBe('command');
+    expect(listed.run.selection.id).not.toBe(merged.run.selection.id);
   });
 
   it('keeps attempts and copies attachments from the blobs', () => {

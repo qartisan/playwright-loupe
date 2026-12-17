@@ -32,8 +32,8 @@ loupe-history/
 
 Each file holds:
 
-- the versions: `historyVersion` (the format of the file), `signatureVersion` (the [error signature](schema/v1.md#error-signature) algorithm), the Loupe and Playwright versions;
-- the run: its id, start time, duration and status, [origin](#origins), environment and stream, [scope](schema/v1.md#run-scope) and its reasons, whether it was [excluded at launch](#excluding-a-run-at-launch) and why, whether `merge-reports` wrote it, the CI provider, the git commit and branch, the counts, the projects and their retries, the errors outside tests, and the `run.id` of the report written by the same run;
+- the versions: `historyVersion` (the format of the file), `signatureVersion` (the [error signature](schema/v2.md#error-signature) algorithm), the Loupe and Playwright versions;
+- the run: its id, start time, duration and status, [origin](#origins), environment and stream, [scope](schema/v2.md#run-scope) and its reasons, whether it was [excluded at launch](#excluding-a-run-at-launch) and why, whether `merge-reports` wrote it, the CI provider, the git commit and branch, the counts, the projects and their retries, the errors outside tests, and the `run.id` of the report written by the same run;
 - per test: its id, project, file and title, final status, duration, the status of each attempt, and for each failed attempt (the failed attempts of a flaky test included): its error signatures, and the category, location and an **extract** of its first error: the first lines of the message, about 300 characters, as they appear in the report.
 
 Screenshots, videos, traces, stacks, steps and full messages stay in the report; the history keeps none of them. The format is described field by field in [`schema/history-v1.md`](schema/history-v1.md).
@@ -60,7 +60,7 @@ Each run gets an origin, recorded in its file:
 
 | Origin | When |
 | --- | --- |
-| `ci` | A CI is detected, as for `run.environment.ci` in the report ([Git and CI detection](schema/v1.md#git-and-ci-detection)). |
+| `ci` | A CI is detected, as for `run.environment.ci` in the report ([Git and CI detection](schema/v2.md#git-and-ci-detection)). |
 | `ide` | The run comes from the VS Code extension, UI mode or watch mode. |
 | `local` | Any other run. |
 
@@ -133,7 +133,7 @@ The report says this in a "What the history states mean" disclosure, on the Over
 
 The verdict gains a History zone, titled with the stream:
 
-- **The change since the previous run** that counts at run level: "Since the previous full run (12 Nov, 14:03): pass rate +3 pts · 2 fewer failed tests" (the pass rate is the one of the [report](schema/v1.md#stats): passed / (total − skipped)). There is no delta when the current run does not count at run level, or when no earlier run does, and one line says why: "This run is partial: it is not compared with earlier runs", "This run comes from the IDE …", "This run is excluded (reason) …", "No earlier full run in this stream to compare with".
+- **The change since the previous run** that counts at run level: "Since the previous full run (12 Nov, 14:03): pass rate +3 pts · 2 fewer failed tests" (the pass rate is the one of the [report](schema/v2.md#stats): passed / (total − skipped)). There is no delta when the current run does not count at run level, or when no earlier run does, and one line says why: "This run is partial: it is not compared with earlier runs", "This run comes from the IDE …", "This run is excluded (reason) …", "No earlier full run in this stream to compare with".
 - **The number of tests in each state** below, each linking to the Tests view filtered on it (`#/tests?history=new-failure`). A count of 0 stays plain text.
 - **Notes**, set apart from the rest, when the past is not complete or the report left something out (see [Run-level notes](#run-level-notes)).
 
@@ -348,7 +348,7 @@ The history folder is meant to stay on the machine or in your CI's cache, not to
 
 ## Test identity after a restructure
 
-A test is followed across runs by its [id](schema/v1.md#test-id): its project, file, `describe()` titles and title. **Renaming or moving any of them makes a new test**, with no past: the old id stays in the history until retention removes it. There is no rename detection.
+A test is followed across runs by its [id](schema/v2.md#test-id): its project, file, `describe()` titles and title. **Renaming or moving any of them makes a new test**, with no past: the old id stays in the history until retention removes it. There is no rename detection.
 
 ## Format versions
 

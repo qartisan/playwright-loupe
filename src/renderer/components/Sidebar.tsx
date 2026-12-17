@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { LoupeReport } from '../../schema/v1.js';
+import type { LoupeReport } from '../../schema/v2.js';
 import { filters, setFilters } from '../filters/store.js';
 import { activeFilterCount, clearFilters } from '../filters/url.js';
 import { plural } from '../format.js';

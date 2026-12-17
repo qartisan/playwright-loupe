@@ -1,13 +1,13 @@
 # Loupe run history — history v1
 
-The run files Loupe writes under `<history dir>/runs/`, and the history block it embeds in `index.html`. This is Loupe's second public contract, versioned on its own by `historyVersion`, independent from the report's [`schemaVersion`](v1.md#versioning-policy). What is recorded and when is described in [`docs/history.md`](../history.md).
+The run files Loupe writes under `<history dir>/runs/`, and the history block it embeds in `index.html`. This is Loupe's second public contract, versioned on its own by `historyVersion`, independent from the report's [`schemaVersion`](v2.md#versioning-policy). What is recorded and when is described in [`docs/history.md`](../history.md).
 
 The TypeScript types are the source of truth: [`src/schema/history-v1.ts`](../../src/schema/history-v1.ts) (`HistoryRunFile`, `EmbeddedHistory`).
 
 ## Conventions
 
 - Dates are ISO 8601 strings in UTC (`2026-11-10T14:02:11.408Z`); durations are integers in milliseconds.
-- Text taken from the report (titles, extracts, locations) is already [redacted and path-rewritten](v1.md#paths-in-text), as in `report.json`.
+- Text taken from the report (titles, extracts, locations) is already [redacted and path-rewritten](v2.md#paths-in-text), as in `report.json`.
 - Short keys (`t`, `o`, `a`, `f`, `x`) are used for the fields repeated once per test or failure, to keep files small.
 
 ## Versioning policy
@@ -15,7 +15,7 @@ The TypeScript types are the source of truth: [`src/schema/history-v1.ts`](../..
 - **`historyVersion`** is the format of the run file: `1`. Adding an optional key that older readers can ignore keeps it. Any other change of shape or meaning bumps it, and readers keep a reader for every older version.
 - A reader **skips a file with a newer `historyVersion`**, with one warning; it never rewrites it. A file it cannot decompress or parse, or whose required fields are missing or of the wrong type, is corrupt: skipped, with the same single warning.
 - Keys a reader does not know are ignored, so an optional key added later is read as before.
-- **`signatureVersion`** is the version of the [error signature](v1.md#error-signature) algorithm the file was written with ([below](#signature-version)). Signatures of different versions are never compared; statuses still are.
+- **`signatureVersion`** is the version of the [error signature](v2.md#error-signature) algorithm the file was written with ([below](#signature-version)). Signatures of different versions are never compared; statuses still are.
 - The embedded block has its own version, `v` ([below](#embedded-history)).
 
 ## Files
@@ -91,7 +91,7 @@ node -e "const f=require('fs'),z=require('zlib');console.log(JSON.stringify(JSON
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `id` | `string` | The report's [test id](v1.md#test-id). |
+| `id` | `string` | The report's [test id](v2.md#test-id). |
 | `r` | `number` | `repeatEachIndex`, only when not 0. `(id, r)` is unique in a file. |
 | `t` | `string[]` | Label: project, file, `describe()` titles, test title. |
 | `o` | `string` | Outcome: `P` passed, `F` failed, `K` flaky, `S` skipped. |
@@ -131,7 +131,7 @@ The path rewriting of 0.1.8 and 0.2.1 changed no signature: they are computed fr
 
 ## Embedded history
 
-`index.html` carries a third data block, next to the [renderer settings](v1.md#renderer-settings) and the report data:
+`index.html` carries a third data block, next to the [renderer settings](v2.md#renderer-settings) and the report data:
 
 ```html
 <script id="loupe-history" type="application/json">{"v":1,…}</script>

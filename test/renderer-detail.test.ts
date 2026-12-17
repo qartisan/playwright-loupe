@@ -13,7 +13,7 @@ import { NO_FILTER_CONTEXT } from '../src/renderer/filters/match.js';
 import { buildSortRanks } from '../src/renderer/filters/sort.js';
 import { parseFilters } from '../src/renderer/filters/url.js';
 import { REDACTED } from '../src/shared/redaction.js';
-import type { Attempt, AttemptStatus, LoupeError, Step, TestCase } from '../src/schema/v1.js';
+import type { Attempt, AttemptStatus, LoupeError, Step, TestCase } from '../src/schema/v2.js';
 
 let nextId = 1;
 

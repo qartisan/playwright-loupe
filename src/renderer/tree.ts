@@ -1,4 +1,4 @@
-import type { LoupeReport, Outcome, Stats, TestCase } from '../schema/v1.js';
+import type { LoupeReport, Outcome, Stats, TestCase } from '../schema/v2.js';
 import { commonDirectoryPrefix, stripPrefix, toPosix } from './paths.js';
 
 /**
