@@ -57,7 +57,11 @@ echo "== copy of $REPO into $DEST"
 rm -rf "$DEST"
 mkdir -p "$DEST"
 touch "$DEST/.ci-order"
-(cd "$REPO" && git ls-files -co --exclude-standard -z | grep -zv -E '^(node_modules|dist)/' | xargs -0 cp --parents -t "$DEST")
+# The working tree as it is: a tracked file deleted or renamed, not staged yet, is still listed by
+# `git ls-files -c`, and is left out.
+(cd "$REPO" && git ls-files -co --exclude-standard -z | grep -zv -E '^(node_modules|dist)/' \
+  | while IFS= read -r -d '' file; do if [ -e "$file" ]; then printf '%s\0' "$file"; fi; done \
+  | xargs -0 cp --parents -t "$DEST")
 
 cd "$DEST"
 test ! -e node_modules && test ! -e dist
