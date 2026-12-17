@@ -1,10 +1,7 @@
-import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { LoupeReport } from '../src/schema/v2.js';
-import { LOAD_ERROR_CONFIG, PLAYWRIGHT_CLI as CLI, ROOT, assertBuilt, playwrightEnv, readReport } from './helpers/fixtures.js';
+import { LOAD_ERROR_CONFIG, assertBuilt } from './helpers/fixtures.js';
+import { withTestServer } from './helpers/runs.js';
 
 const CYCLES = 3;
 
@@ -19,59 +16,15 @@ const CYCLES = 3;
  * same assumption: one reporter, one run file.
  */
 describe('test-server cycles: each report holds only its own run', () => {
-  let workDir: string;
   const reports: LoupeReport[] = [];
 
   beforeAll(async () => {
     assertBuilt();
-    workDir = mkdtempSync(path.join(tmpdir(), 'loupe-cycles-'));
-    const output = path.join(workDir, 'report');
-    const cacheDir = path.join(workDir, 'pw-cache');
-    const child = spawn(process.execPath, [CLI, 'test-server', '-c', LOAD_ERROR_CONFIG, '--host', '127.0.0.1'], {
-      cwd: ROOT,
-      // Its own output folder: the test server has no --output, the config reads it.
-      env: playwrightEnv({ PWTEST_CACHE_DIR: cacheDir, LOUPE_FIXTURE_OUTPUT: output, LOUPE_FIXTURE_RESULTS: path.join(workDir, 'results') }),
-      stdio: ['ignore', 'pipe', 'pipe'],
+    await withTestServer(LOAD_ERROR_CONFIG, {}, async (server) => {
+      // Each cycle rewrites the server's report folder: read before the next one.
+      for (let cycle = 1; cycle <= CYCLES; cycle++) reports.push((await server.runTests()).readReport());
     });
-    let log = '';
-    child.stderr.on('data', (chunk: Buffer) => (log += chunk.toString()));
-    try {
-      const url = await new Promise<string>((resolve, reject) => {
-        child.stdout.on('data', (chunk: Buffer) => {
-          log += chunk.toString();
-          const match = /Listening on (ws:\/\/\S+)/.exec(log);
-          if (match) resolve(match[1] as string);
-        });
-        child.on('exit', () => reject(new Error(`test-server exited.\n${log}`)));
-      });
-      const socket = new WebSocket(url);
-      await new Promise((resolve) => socket.addEventListener('open', resolve));
-      let id = 0;
-      const pending = new Map<number, (message: unknown) => void>();
-      socket.addEventListener('message', (event) => {
-        const message = JSON.parse(String(event.data)) as { id?: number };
-        if (message.id !== undefined) pending.get(message.id)?.(message);
-      });
-      const call = (method: string, params: unknown) =>
-        new Promise((resolve) => {
-          pending.set(++id, resolve);
-          socket.send(JSON.stringify({ id, method, params }));
-        });
-      await call('initialize', { closeOnDisconnect: true });
-      for (let cycle = 1; cycle <= CYCLES; cycle++) {
-        await call('runTests', { locations: [] });
-        // Each cycle rewrites the same report folder: read it before the next one.
-        reports.push(readReport(output, `Cycle ${cycle}.\n${log}`));
-      }
-      socket.close();
-    } finally {
-      child.kill();
-    }
   }, 120_000);
-
-  afterAll(() => {
-    if (workDir) rmSync(workDir, { recursive: true, force: true });
-  });
 
   it(`runs ${CYCLES} cycles, each with a new run id`, () => {
     expect(reports).toHaveLength(CYCLES);

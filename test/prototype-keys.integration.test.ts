@@ -1,12 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { KEYS } from '../fixtures/prototype-keys/keys.js';
 import type { LoupeReport } from '../src/schema/v2.js';
-import { assertBuilt, playwright, readReport } from './helpers/fixtures.js';
+import { assertBuilt } from './helpers/fixtures.js';
+import { playwright } from './helpers/runs.js';
 import { schemaErrors } from './helpers/schema.js';
 
 /**
@@ -15,17 +15,12 @@ import { schemaErrors } from './helpers/schema.js';
  * the run keeps the exit code of its tests, and the report opens.
  */
 describe('prototype-like names, end to end', { timeout: 120_000 }, () => {
-  let workDir: string;
   let browser: Browser;
   const runs = new Map<string, { status: number | null; output: string; folder: string; report: LoupeReport }>();
 
   const run = (name: string, env: Record<string, string> = {}): void => {
-    const folder = path.join(workDir, name);
-    const { status, output } = playwright(['test', '--config', 'fixtures/prototype-keys.config.ts', '--output', path.join(workDir, `results-${name}`)], {
-      LOUPE_FIXTURE_OUTPUT: folder,
-      ...env,
-    });
-    runs.set(name, { status, output, folder, report: readReport(folder, `Exit code ${status}.\n${output}`) });
+    const run = playwright(['test', '--config', 'fixtures/prototype-keys.config.ts'], env);
+    runs.set(name, { status: run.status, output: run.output, folder: run.report, report: run.readReport() });
   };
   const result = (name: string) => {
     const known = runs.get(name);
@@ -47,7 +42,6 @@ describe('prototype-like names, end to end', { timeout: 120_000 }, () => {
 
   beforeAll(async () => {
     assertBuilt();
-    workDir = mkdtempSync(path.join(tmpdir(), 'loupe-prototype-'));
     run('passing');
     run('failing', { LOUPE_FIXTURE_FAIL: '1' });
     browser = await chromium.launch();
@@ -55,7 +49,6 @@ describe('prototype-like names, end to end', { timeout: 120_000 }, () => {
 
   afterAll(async () => {
     await browser?.close();
-    rmSync(workDir, { recursive: true, force: true });
   });
 
   it('keeps the exit code of the tests', () => {

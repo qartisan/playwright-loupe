@@ -1,13 +1,13 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { availableParallelism, homedir, tmpdir } from 'node:os';
+import { availableParallelism, homedir } from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { rerunCommand } from '../src/renderer/detail/rerun.js';
 import { REDACTED } from '../src/shared/redaction.js';
 import type { LoupeReport, TestCase } from '../src/schema/v2.js';
 import { REAL_TILDE, TILDE_NEIGHBOUR, WSL_TITLE, WSL_TITLE_WRITTEN, expectedFor, keyOf } from '../fixtures/helpers/rerun-expected.js';
 import { FIXTURE_SECRET } from '../fixtures/redaction-values.js';
-import { FIXTURE_CONFIG, RERUN_CONFIG, ROOT, assertBuilt, pasteInShell, playwright, readReport } from './helpers/fixtures.js';
+import { FIXTURE_CONFIG, RERUN_CONFIG, ROOT, assertBuilt, pasteInShell } from './helpers/fixtures.js';
+import { playwright } from './helpers/runs.js';
 
 /**
  * The rerun commands against the installed Playwright: each one, as pasted in
@@ -53,7 +53,6 @@ function groupedBy(tests: readonly TestCase[], key: (test: TestCase) => string):
 }
 
 describe('rerun commands against the installed Playwright', () => {
-  let workDir: string;
   /** Each distinct command runs once: the same text selects the same tests, and text depending on the line runs apart. */
   const selections = new Map<string, Promise<Key[]>>();
   const reports = new Map<string, LoupeReport>();
@@ -61,9 +60,7 @@ describe('rerun commands against the installed Playwright', () => {
   function report(config: string): LoupeReport {
     const known = reports.get(config);
     if (known) return known;
-    const outputFolder = path.join(workDir, path.basename(config));
-    const result = playwright(['test', '--list', '--config', config], { LOUPE_FIXTURE_OUTPUT: outputFolder });
-    const read = readReport(outputFolder, `Exit code ${result.status}.\n${result.output}`);
+    const read = playwright(['test', '--list', '--config', config]).readReport();
     reports.set(config, read);
     return read;
   }
@@ -110,11 +107,6 @@ describe('rerun commands against the installed Playwright', () => {
 
   beforeAll(() => {
     assertBuilt();
-    workDir = mkdtempSync(path.join(tmpdir(), 'loupe-rerun-'));
-  });
-
-  afterAll(() => {
-    if (workDir) rmSync(workDir, { recursive: true, force: true });
   });
 
   describe.each([

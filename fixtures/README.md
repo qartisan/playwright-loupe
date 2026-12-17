@@ -30,6 +30,18 @@ Everything runs offline, through `page.setContent` and local servers on 127.0.0.
 
 `merge.config.ts` is the config for `playwright merge-reports` on blob reports of a sharded run (see `test/merge.integration.test.ts`). It uses the same `testDir` so merged paths and test ids match an unsharded run.
 
+## Running a fixture suite from a test
+
+Every Playwright run in a test goes through `test/helpers/runs.ts`:
+
+- `playwright`, `playwrightAsync` and `withTestServer` give each run a fresh Playwright output folder and a fresh Loupe report folder, passed as `--output` and `LOUPE_FIXTURE_OUTPUT`. So every config here reads `LOUPE_FIXTURE_OUTPUT` as its `outputFolder`; a config that does not is given `LOUPE_OUTPUT_FOLDER` instead (`reportVariable` option).
+- Two runs share a folder only when the test names it, with the `results` or `report` option (the `--last-failed` steps of the history test share their output folder, which holds `.last-run.json`). `--output` and the folder variables, given any other way, are refused.
+- A report is read only through the run that wrote it (`run.readReport()`). The helper removes the report a shared folder holds before each run, so a run that writes none fails the read instead of reading the earlier one.
+- Playwright is started with `process.execPath` and its CLI, with no shell, so every argument reaches it as written on every OS. `pasteInShell` (`test/helpers/fixtures.ts`) is the one deliberate exception: it pastes the report's rerun commands in a shell, as a user would, for `--list` runs only.
+- A test server has no `--output`: a config it runs (`load-error.config.ts`, `history.config.ts`) reads `LOUPE_FIXTURE_RESULTS` as its `outputDir`, which `withTestServer` sets.
+
+`test/runs.integration.test.ts` guards these rules.
+
 ## Loupe config
 
 `loupe.config.ts` is picked up by both `playwright.config.ts` and `merge.config.ts` (same directory). It deliberately:

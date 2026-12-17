@@ -1,13 +1,13 @@
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { runFileName, streamHash } from '../src/core/history/runFile.js';
 import type { EmbeddedHistory, EmbeddedRun, HistoryRunFile } from '../src/schema/history-v1.js';
 import { analyzeHistory, countsForRun } from '../src/shared/history.js';
 import { daysAgo, makeRunFile, putRunFile, readRunFile } from './helpers/history.js';
-import { PLAYWRIGHT_CLI as CLI, ROOT, assertBuilt, playwright, playwrightEnv, readReport } from './helpers/fixtures.js';
+import { ROOT, assertBuilt } from './helpers/fixtures.js';
+import { freshFolder, playwright, playwrightAsync, withTestServer, type PlaywrightRun } from './helpers/runs.js';
 
 const CONFIG = 'fixtures/history.config.ts';
 
@@ -54,21 +54,16 @@ const LOCAL: Record<string, string> = {
   LOUPE_GIT_LOCAL: '0',
 };
 
+/** Notes files, blobs and configs written by a test (each run's own folders come from test/helpers/runs.ts). */
 let workDir: string;
-/** A new history folder and report folder for one case. */
-function folders(name: string): { history: string; report: string; env: Record<string, string> } {
-  const history = path.join(workDir, name, 'loupe-history');
-  const report = path.join(workDir, name, 'report');
-  return { history, report, env: { ...LOCAL, LOUPE_HISTORY: 'on', LOUPE_HISTORY_DIR: history, LOUPE_FIXTURE_OUTPUT: report } };
+/** A new history folder for one case, shared by its runs: a stream of runs, the point of these tests. */
+function folders(name: string): { history: string; env: Record<string, string> } {
+  const history = freshFolder(`${name}-history`);
+  return { history, env: { ...LOCAL, LOUPE_HISTORY: 'on', LOUPE_HISTORY_DIR: history } };
 }
 
-/**
- * A new output folder (`--output`) for one run: Playwright empties it at the start of a run and keeps
- * `.last-run.json` there, so no two runs (of this file or another) share one.
- */
-function results(): string {
-  return mkdtempSync(path.join(workDir, 'results-'));
-}
+/** `playwright test` on the history fixture. */
+const runSuite = (env: Record<string, string>, args: string[] = []): PlaywrightRun => playwright(['test', '--config', CONFIG, ...args], env);
 
 function runFiles(history: string): string[] {
   const runs = path.join(history, 'runs');
@@ -79,9 +74,10 @@ function readRun(history: string, name: string): HistoryRunFile {
   return JSON.parse(readRunFile(path.join(history, 'runs', name))) as HistoryRunFile;
 }
 
-/** The embedded history of a report folder's index.html: null, or the block. */
-function embedded(reportFolder: string): EmbeddedHistory | null {
-  const html = readFileSync(path.join(reportFolder, 'index.html'), 'utf8');
+/** The embedded history of a run's index.html: null, or the block. Throws when the run wrote no report. */
+function embedded(run: PlaywrightRun): EmbeddedHistory | null {
+  run.readReport();
+  const html = readFileSync(path.join(run.report, 'index.html'), 'utf8');
   const text = /<script id="loupe-history" type="application\/json">(.*?)<\/script>/s.exec(html)?.[1];
   if (text === undefined) throw new Error('No #loupe-history block in index.html');
   return JSON.parse(text) as EmbeddedHistory | null;
@@ -100,23 +96,22 @@ function projection(run: HistoryRunFile): unknown {
 
 beforeAll(() => {
   assertBuilt();
-  workDir = mkdtempSync(path.join(tmpdir(), 'loupe-history-it-'));
-});
-
-afterAll(() => {
-  if (workDir) rmSync(workDir, { recursive: true, force: true });
+  workDir = freshFolder('work');
+  mkdirSync(workDir);
 });
 
 describe('history: a plain run', () => {
   let history: string;
+  let plain: PlaywrightRun;
   let output: string;
   let reportRunId: string;
 
   beforeAll(() => {
     const run = folders('plain');
     history = run.history;
-    output = playwright(['test', '--config', CONFIG, '--output', results()], run.env).output;
-    reportRunId = readReport(run.report, output).run.id;
+    plain = runSuite(run.env);
+    output = plain.output;
+    reportRunId = plain.readReport().run.id;
   }, 120_000);
 
   it('writes one run file and the .gitignore', () => {
@@ -143,20 +138,20 @@ describe('history: a plain run', () => {
   });
 
   it('embeds no history on a first run', () => {
-    expect(embedded(path.join(workDir, 'plain', 'report'))).toBeNull();
+    expect(embedded(plain)).toBeNull();
   });
 });
 
 describe('history: the embedded window', () => {
   it('the next run embeds the run before it, never itself', () => {
     const run = folders('embed');
-    const first = readReport(run.report, playwright(['test', '--config', CONFIG, '--output', results()], run.env).output);
+    const first = runSuite(run.env).readReport();
     const [firstFile] = runFiles(run.history);
     // The second run is excluded: the block gives the current run's facts, the exclusion as the run file records it.
-    const result = playwright(['test', '--config', CONFIG, '--output', results()], { ...run.env, LOUPE_EXCLUDE: '  staging restored  ' });
-    const second = readReport(run.report, result.output);
+    const result = runSuite({ ...run.env, LOUPE_EXCLUDE: '  staging restored  ' });
+    const second = result.readReport();
     expect(result.output).not.toContain('Loupe: history');
-    const value = embedded(run.report);
+    const value = embedded(result);
     const past = readRun(run.history, firstFile as string);
     expect(value?.runs.map((entry) => [entry.id, entry.reportRunId])).toEqual([[past.run.id, first.run.id]]);
     expect(value?.stream).toEqual(fixtureStream());
@@ -179,15 +174,12 @@ describe('history: the embedded window', () => {
 describe('history: runs compared by their selection (brief 29)', () => {
   it('each run is compared with the previous run of the same selection, written in any order; --last-failed never', () => {
     const run = folders('selection');
-    // Its own output folder: --last-failed reads the .last-run.json there, which no other test file writes.
-    const output = path.join(workDir, 'selection', 'results');
-    let steps = 0;
+    // One output folder for every step, named: --last-failed reads the .last-run.json the step before it wrote there.
+    const results = freshFolder('results');
     const step = (args: string[]) => {
-      // A report folder of its own: a run that writes no report fails here, never reads the previous one.
-      const folder = path.join(workDir, 'selection', `report-${steps++}`);
-      const result = playwright(['test', ...args, '--output', output], { ...run.env, LOUPE_FIXTURE_OUTPUT: folder });
-      const report = readReport(folder, result.output);
-      const block = embedded(folder);
+      const result = playwright(['test', ...args], run.env, { results });
+      const report = result.readReport();
+      const block = embedded(result);
       const file = runFiles(run.history).map((name) => readRun(run.history, name)).find((entry) => entry.run.reportRunId === report.run.id);
       if (file === undefined) throw new Error(`no run file for ${args.join(' ')}\n${result.output}`);
       return { report, file, analysis: block === null ? null : analyzeHistory(block, report) };
@@ -228,13 +220,17 @@ describe('history: runs compared by their selection (brief 29)', () => {
 });
 
 describe('history: loupe.notes.json', () => {
+  /** Writes a notes file, in a folder of its own that no run made. */
+  const writeNotes = (file: string, text: string): void => {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  };
   /** A run of the fixture suite with this notes file; its report, block and the files of the folder after it. */
   function notesRun(run: ReturnType<typeof folders>, notes: string, env: Record<string, string> = {}) {
-    const result = playwright(['test', '--config', CONFIG, '--output', results()], { ...run.env, LOUPE_FIXTURE_NOTES: notes, ...env });
-    const report = readReport(run.report, result.output);
-    return { output: result.output, report, block: embedded(run.report), files: runFiles(run.history) };
+    const result = runSuite({ ...run.env, LOUPE_FIXTURE_NOTES: notes, ...env });
+    return { output: result.output, report: result.readReport(), block: embedded(result), files: runFiles(run.history) };
   }
-  const notesFile = (file: string, runs: unknown[]) => writeFileSync(file, `{\n  "notesVersion": 1,\n  "runs": [\n${runs.map((entry) => `    ${JSON.stringify(entry)},`).join('\n')}\n  ]\n}\n`);
+  const notesFile = (file: string, runs: unknown[]) => writeNotes(file, `{\n  "notesVersion": 1,\n  "runs": [\n${runs.map((entry) => `    ${JSON.stringify(entry)},`).join('\n')}\n  ]\n}\n`);
   const idOf = (history: string, name: string) => readRun(history, name).run.id;
   const ran = (code: string | undefined) => code === 'P' || code === 'F' || code === 'K';
 
@@ -324,7 +320,7 @@ describe('history: loupe.notes.json', () => {
     const notes = path.join(workDir, 'notes-invalid', 'loupe.notes.json');
     const first = notesRun(run, notes);
     // Valid entries, then a stray bracket: the whole file is ignored.
-    writeFileSync(notes, `{\n  "notesVersion": 1,\n  "runs": [\n    { "run": "${idOf(run.history, first.files[0] as string)}", "exclude": "x" } ]\n  ]\n}\n`);
+    writeNotes(notes, `{\n  "notesVersion": 1,\n  "runs": [\n    { "run": "${idOf(run.history, first.files[0] as string)}", "exclude": "x" } ]\n  ]\n}\n`);
     const second = notesRun(run, notes);
     expect(second.output.match(/Loupe: history/g)).toHaveLength(1);
     expect(second.output).toMatch(/Loupe: history: \S*loupe\.notes\.json is invalid, so its entries are ignored: it is not valid JSON at line 5, column 3 \(expected "," or "}"\)\. The report is not affected\./);
@@ -340,32 +336,30 @@ describe('history: loupe.notes.json', () => {
 describe('history: runs that are never written', () => {
   it('history off writes nothing, and the report is written', () => {
     const run = folders('off');
-    const result = playwright(['test', '--config', CONFIG, '--output', results()], { ...run.env, LOUPE_HISTORY: 'off' });
-    readReport(run.report, result.output);
+    const result = runSuite({ ...run.env, LOUPE_HISTORY: 'off' });
     expect(existsSync(run.history)).toBe(false);
-    expect(embedded(run.report)).toBeNull();
+    expect(embedded(result)).toBeNull();
   }, 120_000);
 
   it('--list writes nothing', () => {
     const run = folders('list');
-    const result = playwright(['test', '--config', CONFIG, '--output', results(), '--list'], run.env);
-    readReport(run.report, result.output);
+    runSuite(run.env, ['--list']).readReport();
     expect(existsSync(run.history)).toBe(false);
   }, 120_000);
 
   it('a run where no test ran (an empty shard) writes nothing, and embeds no id for itself', () => {
     const run = folders('empty');
     // One file, not fully parallel: shard 2/2 gets no test.
-    const result = playwright(['test', '--config', CONFIG, '--output', results(), '--shard', '2/2'], run.env);
-    const report = readReport(run.report, result.output);
-    expect(report.tests.some((test) => test.attempts.length > 0)).toBe(false);
+    const report = runSuite(run.env, ['--shard', '2/2']).readReport();
+    expect(report.tests.some((entry) => entry.attempts.length > 0)).toBe(false);
     expect(existsSync(run.history)).toBe(false);
     // After a recorded run, the empty shard has a block, whose current.id is null: no file of its own.
-    readReport(run.report, playwright(['test', '--config', CONFIG, '--output', results()], run.env).output);
+    runSuite(run.env).readReport();
     expect(runFiles(run.history)).toHaveLength(1);
-    readReport(run.report, playwright(['test', '--config', CONFIG, '--output', results(), '--shard', '2/2'], run.env).output);
+    const shard = runSuite(run.env, ['--shard', '2/2']);
+    shard.readReport();
     expect(runFiles(run.history)).toHaveLength(1);
-    const value = embedded(run.report);
+    const value = embedded(shard);
     expect(value?.runs).toHaveLength(1);
     expect(value?.current.id).toBeNull();
   }, 120_000);
@@ -374,25 +368,20 @@ describe('history: runs that are never written', () => {
 describe('history: blobs and merge-reports', () => {
   let history: string;
   let blobs: string;
+  // No config: the report folder through Loupe's own variable.
   const merge = (env: Record<string, string> = {}) =>
-    playwright(['merge-reports', '--reporter', path.join(ROOT, 'dist', 'index.js'), blobs], {
-      ...LOCAL,
-      LOUPE_HISTORY: 'on',
-      LOUPE_HISTORY_DIR: history,
-      LOUPE_OUTPUT_FOLDER: path.join(workDir, 'merge', 'merged'),
-      ...env,
-    });
-  /** Runs the suite with the blob reporter next to Loupe, into `blobs`. */
-  const shardRun = (name: string) => {
-    blobs = path.join(workDir, 'merge', name);
-    const run = folders(`merge-${name}`);
-    const result = playwright(['test', '--config', CONFIG, '--output', results()], { ...run.env, LOUPE_HISTORY_DIR: history, LOUPE_FIXTURE_BLOB: blobs });
-    readReport(run.report, result.output);
+    playwright(['merge-reports', '--reporter', path.join(ROOT, 'dist', 'index.js'), blobs], { ...LOCAL, LOUPE_HISTORY: 'on', LOUPE_HISTORY_DIR: history, ...env }, { reportVariable: 'LOUPE_OUTPUT_FOLDER' });
+  /** Runs the suite with the blob reporter next to Loupe, into `blobs`; the run, its report read. */
+  const shardRun = (name: string): PlaywrightRun => {
+    blobs = freshFolder(name);
+    const result = runSuite({ ...LOCAL, LOUPE_HISTORY: 'on', LOUPE_HISTORY_DIR: history, LOUPE_FIXTURE_BLOB: blobs });
+    result.readReport();
     if (!existsSync(blobs) || readdirSync(blobs).length === 0) throw new Error(`No blob written.\n${result.output}`);
+    return result;
   };
 
   beforeAll(() => {
-    history = path.join(workDir, 'merge', 'loupe-history');
+    history = freshFolder('merge-history');
     shardRun('blobs-1');
   }, 120_000);
 
@@ -411,9 +400,9 @@ describe('history: blobs and merge-reports', () => {
     expect(run.tests).toHaveLength(5);
 
     // Its own earlier file is not its past: nothing else to embed.
-    merge();
+    const again = merge();
     expect(runFiles(history)).toEqual(files);
-    expect(embedded(path.join(workDir, 'merge', 'merged'))).toBeNull();
+    expect(embedded(again)).toBeNull();
   }, 120_000);
 
   it('in CI, a re-run of the merge job alone rewrites the same file', () => {
@@ -432,17 +421,16 @@ describe('history: blobs and merge-reports', () => {
     rmSync(history, { recursive: true, force: true });
     merge();
     const before = runFiles(history);
-    shardRun('blobs-2');
     // The shard writes a blob, not history: its own report has a block (the merged run before it, another stream
     // since merge-reports runs without the config's environment), and no id for itself.
-    const shard = embedded(path.join(workDir, 'merge-blobs-2', 'report'));
+    const shard = embedded(shardRun('blobs-2'));
     expect(shard).not.toBeNull();
     expect(shard?.current.id).toBeNull();
-    merge();
+    const mergeRun = merge();
     const after = runFiles(history);
     expect(after).toHaveLength(2);
     expect(after).toEqual(expect.arrayContaining(before));
-    const merged = embedded(path.join(workDir, 'merge', 'merged'));
+    const merged = embedded(mergeRun);
     expect(merged?.runs.map((entry) => entry.id)).toEqual([readRun(history, before[0] as string).run.id]);
     // The merged run's own id, merge-<hash>, as its file is named.
     const written = after.find((name) => !before.includes(name)) as string;
@@ -454,20 +442,6 @@ describe('history: blobs and merge-reports', () => {
 /** The stream of a fixture run: environment from fixtures/loupe.config.ts unless LOUPE_ENV, origin local. */
 const fixtureStream = (environment = 'fixtures') => ({ environment, origin: 'local' });
 
-/** `playwright test` on the history fixture, asynchronous so that two can run at once, each with its own transform cache. */
-function runAsync(env: Record<string, string>): Promise<string> {
-  const cacheDir = mkdtempSync(path.join(tmpdir(), 'loupe-pw-cache-'));
-  return new Promise<string>((resolve) => {
-    const child = spawn(process.execPath, [CLI, 'test', '--config', CONFIG, '--output', results()], { cwd: ROOT, env: playwrightEnv({ PWTEST_CACHE_DIR: cacheDir, ...env }) });
-    let output = '';
-    child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
-    child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()));
-    child.on('close', () => {
-      rmSync(cacheDir, { recursive: true, force: true });
-      resolve(output);
-    });
-  });
-}
 
 describe('history: reading the folder', () => {
   it('corrupt files and a file of a newer Loupe in the window: one warning, the report, the run recorded, the files untouched', () => {
@@ -477,15 +451,14 @@ describe('history: reading the folder', () => {
     const newer = putRunFile(run.history, makeRunFile({ id: 'newer', startedAt: daysAgo(now, 2), stream: fixtureStream() }), '{"historyVersion":2}');
     // Plain JSON under a run file name: it does not decompress.
     const plain = putRunFile(run.history, makeRunFile({ id: 'plain', startedAt: daysAgo(now, 3), stream: fixtureStream() }), Buffer.from('{"historyVersion":1}'));
-    const result = playwright(['test', '--config', CONFIG, '--output', results()], run.env);
-    readReport(run.report, result.output);
+    const result = runSuite(run.env);
     const warnings = result.output.split('\n').filter((line) => line.includes('Loupe: history'));
     expect(warnings, result.output).toEqual([
       `Loupe: history: skipped 2 corrupt run files: ${[corrupt, plain].sort().map((name) => `runs/${name}`).join(', ')}; skipped a run file written by a newer Loupe: runs/${newer}. The report is not affected.`,
     ]);
     expect(runFiles(run.history)).toHaveLength(4);
     // Every file of the window skipped: a block with no run, not null, so the report can say why.
-    expect(embedded(run.report)).toMatchObject({ runs: [], skipped: 3 });
+    expect(embedded(result)).toMatchObject({ runs: [], skipped: 3 });
     expect(readRunFile(path.join(run.history, 'runs', corrupt))).toBe('{"historyVersion":1,');
     expect(readRunFile(path.join(run.history, 'runs', newer))).toBe('{"historyVersion":2}');
     expect(readFileSync(path.join(run.history, 'runs', plain), 'utf8')).toBe('{"historyVersion":1}');
@@ -498,8 +471,8 @@ describe('history: reading the folder', () => {
     const end = { ...fixtureStream(), branch: 'late' };
     putRunFile(run.history, makeRunFile({ id: 'end-newest', startedAt: daysAgo(now, 1), stream: end }));
     const corrupt = putRunFile(run.history, makeRunFile({ id: 'end-older', startedAt: daysAgo(now, 2), stream: end }), '{"historyVersion":1,');
-    const result = playwright(['test', '--config', CONFIG, '--output', results()], { ...run.env, LOUPE_FIXTURE_LATE_BRANCH: 'late' });
-    readReport(run.report, result.output);
+    const result = runSuite({ ...run.env, LOUPE_FIXTURE_LATE_BRANCH: 'late' });
+    result.readReport();
     const warnings = result.output.split('\n').filter((line) => line.includes('Loupe: history'));
     expect(warnings, result.output).toEqual([`Loupe: history: skipped a corrupt run file: runs/${corrupt}. The report is not affected.`]);
     const recorded = runFiles(run.history).filter((name) => !name.includes('-end-'));
@@ -512,8 +485,8 @@ describe('history: reading the folder', () => {
     mkdirSync(run.history, { recursive: true });
     // A file where runs/ should be: reading and writing fail on every platform.
     writeFileSync(path.join(run.history, 'runs'), '');
-    const result = playwright(['test', '--config', CONFIG, '--output', results()], run.env);
-    readReport(run.report, result.output);
+    const result = runSuite(run.env);
+    result.readReport();
     const warnings = result.output.split('\n').filter((line) => line.includes('Loupe: history'));
     expect(warnings, result.output).toHaveLength(1);
     expect(warnings[0]).toMatch(/^Loupe: history: the history folder could not be read \(.*\); this run was not recorded \(.*\)\. The report is not affected\.$/);
@@ -531,11 +504,8 @@ describe('history: retention', () => {
     const third = seed('c', [1, 2, 3, 4, 5]);
     const [abandoned] = seed('gone', [91]);
     const env = { ...run.env, LOUPE_FIXTURE_MAX_RUNS: '3' };
-    const outputs = await Promise.all([
-      runAsync({ ...env, LOUPE_ENV: 'a', LOUPE_FIXTURE_OUTPUT: path.join(run.report, 'a') }),
-      runAsync({ ...env, LOUPE_ENV: 'b', LOUPE_FIXTURE_OUTPUT: path.join(run.report, 'b') }),
-    ]);
-    for (const output of outputs) expect(output).not.toContain('Loupe: history');
+    const runs = await Promise.all([playwrightAsync(['test', '--config', CONFIG], { ...env, LOUPE_ENV: 'a' }), playwrightAsync(['test', '--config', CONFIG], { ...env, LOUPE_ENV: 'b' })]);
+    for (const { output } of runs) expect(output).not.toContain('Loupe: history');
     const left = runFiles(run.history);
     const ofStream = (environment: string) => left.filter((name) => name.includes(`-${streamHash(fixtureStream(environment))}-`));
     // The new run, then the two newest seeded runs.
@@ -556,8 +526,8 @@ describe('history: a run in CI', () => {
     ['azure-pipelines', { TF_BUILD: 'True', BUILD_SOURCEVERSION: head, BUILD_BUILDID: '4242' }],
   ])('%s: origin ci, the commit, and the CI run id in the run id', (provider, ci) => {
     const run = folders(`ci-${provider}`);
-    const result = playwright(['test', '--config', CONFIG, '--output', results()], { ...run.env, ...ci });
-    readReport(run.report, result.output);
+    const result = runSuite({ ...run.env, ...ci });
+    result.readReport();
     const files = runFiles(run.history);
     expect(files, result.output).toHaveLength(1);
     const recorded = readRun(run.history, files[0] as string);
@@ -571,12 +541,12 @@ describe('history: the id of the current run in CI', () => {
   it('the block of the second CI run embeds the id of the file it wrote', () => {
     const run = folders('ci-id');
     const ci = { GITHUB_ACTIONS: 'true', GITHUB_RUN_ATTEMPT: '1' };
-    readReport(run.report, playwright(['test', '--config', CONFIG, '--output', results()], { ...run.env, ...ci, GITHUB_RUN_ID: '5001' }).output);
-    const result = playwright(['test', '--config', CONFIG, '--output', results()], { ...run.env, ...ci, GITHUB_RUN_ID: '5002' });
-    readReport(run.report, result.output);
+    runSuite({ ...run.env, ...ci, GITHUB_RUN_ID: '5001' }).readReport();
+    const result = runSuite({ ...run.env, ...ci, GITHUB_RUN_ID: '5002' });
+    result.readReport();
     const written = runFiles(run.history).find((name) => name.includes('-github-actions-5002-')) as string;
     expect(written, result.output).toBeDefined();
-    const value = embedded(run.report);
+    const value = embedded(result);
     expect(value?.current.id).toBe(readRun(run.history, written).run.id);
     expect(value?.current.id).toMatch(/^github-actions-5002-[0-9a-f]{8}$/);
   }, 120_000);
@@ -596,9 +566,10 @@ describe('history: the default folder overlapping the report folder', () => {
         projects: [{ name: 'history' }],
       })};\n`,
     );
-    // history.dir is not set, and an empty LOUPE_HISTORY leaves the default: on.
-    const result = playwright(['test', '--config', config, '--output', path.join(workDir, 'overlap-results')], { ...LOCAL, LOUPE_HISTORY: '', LOUPE_HISTORY_DIR: '' });
-    readReport(dir, result.output);
+    // history.dir is not set, and an empty LOUPE_HISTORY leaves the default: on. The report folder named: the
+    // config's own, which holds the config.
+    const result = playwright(['test', '--config', config], { ...LOCAL, LOUPE_HISTORY: '', LOUPE_HISTORY_DIR: '' }, { report: dir, reportVariable: 'LOUPE_OUTPUT_FOLDER' });
+    result.readReport();
     expect(result.output.match(/Loupe: history is off for this run/g), result.output).toHaveLength(1);
     expect(existsSync(path.join(dir, 'loupe-history'))).toBe(false);
   }, 120_000);
@@ -615,7 +586,7 @@ describe('history: a run without git information, one project, no retries settin
   const VARIANTS = [
     { name: 'the local git read on, outside a repository', env: { LOUPE_GIT_LOCAL: '' }, noGit: false },
     { name: 'the local git read off', env: { LOUPE_GIT_LOCAL: '0' }, noGit: false },
-    // POSIX only: on Windows, cmd.exe and npx need a PATH this test cannot narrow down to node alone.
+    // POSIX only: Windows names the variable Path, and a child given PATH as well would have both.
     ...(process.platform === 'win32' ? [] : [{ name: 'git not on PATH', env: { LOUPE_GIT_LOCAL: '' }, noGit: true }]),
   ];
 
@@ -625,20 +596,15 @@ describe('history: a run without git information, one project, no retries settin
     // The point of the test: the config directory, where the local git read starts, is in no repository.
     expect(() => execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, stdio: 'pipe' })).toThrow();
     const config = path.join(dir, 'playwright.config.mjs');
-    const report = path.join(dir, 'report');
-    // No projects (one unnamed project), no retries setting.
-    writeFileSync(config, `export default ${JSON.stringify({ testDir: path.join(ROOT, 'fixtures', 'history'), workers: 1, reporter: [[path.join(ROOT, 'dist', 'index.js'), { outputFolder: report }]] })};\n`);
-    const runEnv = { ...LOCAL, ...env, LOUPE_HISTORY: 'on', LOUPE_HISTORY_DIR: path.join(dir, 'loupe-history') };
-    const run = (): string => {
-      if (!noGit) return playwright(['test', '--config', config, '--output', path.join(dir, 'results')], runEnv).output;
-      // PATH holds no git (nor anything else): Playwright's CLI is started with node itself, by its full path.
-      const result = spawnSync(process.execPath, [CLI, 'test', '--config', config, '--output', path.join(dir, 'results')], { cwd: ROOT, env: playwrightEnv({ ...runEnv, PATH: path.join(dir, 'no-bin') }), encoding: 'utf8' });
-      return `${result.stdout}\n${result.stderr}`;
-    };
-    readReport(report, run());
-    const output = run();
-    readReport(report, output);
-    expect(output).not.toContain('Loupe: history');
+    // No projects (one unnamed project), no retries setting. No report folder: each run's own, through LOUPE_OUTPUT_FOLDER.
+    writeFileSync(config, `export default ${JSON.stringify({ testDir: path.join(ROOT, 'fixtures', 'history'), workers: 1, reporter: [[path.join(ROOT, 'dist', 'index.js')]] })};\n`);
+    // PATH holds no git (nor anything else): Playwright's CLI is started with node itself, by its full path.
+    const runEnv = { ...LOCAL, ...env, LOUPE_HISTORY: 'on', LOUPE_HISTORY_DIR: path.join(dir, 'loupe-history'), ...(noGit ? { PATH: path.join(dir, 'no-bin') } : {}) };
+    const run = (): PlaywrightRun => playwright(['test', '--config', config], runEnv, { reportVariable: 'LOUPE_OUTPUT_FOLDER' });
+    run().readReport();
+    const second = run();
+    second.readReport();
+    expect(second.output).not.toContain('Loupe: history');
 
     const files = runFiles(path.join(dir, 'loupe-history'));
     expect(files).toHaveLength(2);
@@ -646,7 +612,7 @@ describe('history: a run without git information, one project, no retries settin
       const recorded = readRun(path.join(dir, 'loupe-history'), file).run;
       expect([recorded.git, recorded.projects]).toEqual([{ commit: null, branch: null }, [{ name: '', retries: 0 }]]);
     }
-    const value = embedded(report);
+    const value = embedded(second);
     expect([value?.runs.length, value?.skipped, value?.runs[0]?.projects, value?.runs[0]?.commit, value?.runs[0]?.branch]).toEqual([1, 0, [['', 0]], null, null]);
   }, 120_000);
 });
@@ -654,43 +620,10 @@ describe('history: a run without git information, one project, no retries settin
 describe('history: origin of a run from the VS Code extension', () => {
   it('a test-server run (what the extension starts) is recorded as ide', async () => {
     const run = folders('ide');
-    const cacheDir = mkdtempSync(path.join(tmpdir(), 'loupe-pw-cache-'));
-    const child = spawn(process.execPath, [CLI, 'test-server', '-c', CONFIG, '--host', '127.0.0.1'], {
-      cwd: ROOT,
-      env: playwrightEnv({ PWTEST_CACHE_DIR: cacheDir, ...run.env }),
-      stdio: ['ignore', 'pipe', 'pipe'],
+    const output = await withTestServer(CONFIG, run.env, async (server) => {
+      (await server.runTests()).readReport();
+      return server.log();
     });
-    let output = '';
-    child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()));
-    try {
-      const url = await new Promise<string>((resolve, reject) => {
-        child.stdout.on('data', (chunk: Buffer) => {
-          output += chunk.toString();
-          const match = /Listening on (ws:\/\/\S+)/.exec(output);
-          if (match) resolve(match[1] as string);
-        });
-        child.on('exit', () => reject(new Error(`test-server exited.\n${output}`)));
-      });
-      const socket = new WebSocket(url);
-      await new Promise((resolve) => socket.addEventListener('open', resolve));
-      let id = 0;
-      const pending = new Map<number, (message: unknown) => void>();
-      socket.addEventListener('message', (event) => {
-        const message = JSON.parse(String(event.data)) as { id?: number };
-        if (message.id !== undefined) pending.get(message.id)?.(message);
-      });
-      const call = (method: string, params: unknown) =>
-        new Promise((resolve) => {
-          pending.set(++id, resolve);
-          socket.send(JSON.stringify({ id, method, params }));
-        });
-      await call('initialize', { closeOnDisconnect: true });
-      await call('runTests', { locations: [] });
-      socket.close();
-    } finally {
-      child.kill();
-      rmSync(cacheDir, { recursive: true, force: true });
-    }
     const files = runFiles(run.history);
     expect(files, output).toHaveLength(1);
     const recorded = readRun(run.history, files[0] as string);

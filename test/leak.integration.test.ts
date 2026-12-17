@@ -11,7 +11,8 @@ import { REDACTED } from '../src/shared/redaction.js';
 import { MIN_PLAYWRIGHT_TRACE_VIEWER, isBelow } from '../src/core/support.js';
 import { OUTPUT_LIMIT } from '../src/core/output.js';
 import { GENERIC_HOMES, createPathRewriter } from '../src/core/paths.js';
-import { REPORT_WRITTEN, ROOT, assertBuilt, playwright, readCapture, readReport } from './helpers/fixtures.js';
+import { REPORT_WRITTEN, ROOT, assertBuilt, readCapture } from './helpers/fixtures.js';
+import { playwright } from './helpers/runs.js';
 import { readRunFile } from './helpers/history.js';
 
 /**
@@ -21,7 +22,6 @@ import { readRunFile } from './helpers/history.js';
  * (`runner`) would be found anywhere.
  */
 describe('the leak canary', () => {
-  let workDir: string;
   let outputFolder: string;
   let status: number | null;
   let output: string;
@@ -30,16 +30,11 @@ describe('the leak canary', () => {
 
   beforeAll(() => {
     assertBuilt();
-    workDir = mkdtempSync(path.join(tmpdir(), 'loupe-leak-'));
-    outputFolder = path.join(workDir, 'report');
-    ({ status, output } = playwright(['test', '--config', 'fixtures/leak.config.ts', '--output', path.join(workDir, 'results')], { LOUPE_FIXTURE_OUTPUT: outputFolder }));
-    report = readReport(outputFolder, `Exit code ${status}.\n${output}`);
+    const run = playwright(['test', '--config', 'fixtures/leak.config.ts']);
+    ({ status, output, report: outputFolder } = run);
+    report = run.readReport();
     homeTests = report.tests.filter((test) => test.file === 'leak.spec.ts');
   }, 120_000);
-
-  afterAll(() => {
-    rmSync(workDir, { recursive: true, force: true });
-  });
 
   const files = (): string[] => ['report.json', 'index.html'].map((file) => readFileSync(path.join(outputFolder, file), 'utf8'));
 
@@ -141,12 +136,9 @@ describe('the leak canary', () => {
   });
 
   it('holds no home, canary name or secret with the bundled trace viewer on', () => {
-    const folder = path.join(workDir, 'report-viewer');
-    const result = playwright(['test', '--config', 'fixtures/leak.config.ts', '--output', path.join(workDir, 'results-viewer')], {
-      LOUPE_FIXTURE_OUTPUT: folder,
-      LOUPE_TRACE_VIEWER: 'bundled',
-    });
-    readReport(folder, `Exit code ${result.status}.\n${result.output}`);
+    const result = playwright(['test', '--config', 'fixtures/leak.config.ts'], { LOUPE_TRACE_VIEWER: 'bundled' });
+    result.readReport();
+    const folder = result.report;
     // Below its minimum Playwright, the option is on and nothing is copied: the canary holds either way.
     const copied = !isBelow(createRequire(import.meta.url)('@playwright/test/package.json').version, MIN_PLAYWRIGHT_TRACE_VIEWER);
     expect(existsSync(path.join(folder, 'trace-viewer', 'index.html'))).toBe(copied);
@@ -195,7 +187,6 @@ describe('the leak canary', () => {
  * history hold the selection too: their canary is the one with history below.
  */
 describe('the leak canary with a selection', () => {
-  let workDir: string;
   let outputFolder: string;
   let report: LoupeReport;
   let status: number | null;
@@ -203,31 +194,12 @@ describe('the leak canary with a selection', () => {
 
   beforeAll(() => {
     assertBuilt();
-    workDir = mkdtempSync(path.join(tmpdir(), 'loupe-leak-selection-'));
-    outputFolder = path.join(workDir, 'report');
     const folder = path.join(ROOT, 'fixtures', 'leak').replaceAll('\\', '/');
-    ({ status, output } = playwright(
-      [
-        'test',
-        '--config',
-        'fixtures/leak.config.ts',
-        '--output',
-        path.join(workDir, 'results'),
-        // Leaves out no test: the secret is only there to be masked. No shell character (`|`): on
-        // Windows the command goes through cmd.exe.
-        '--grep-invert',
-        `${SECRETS.LOUPE_LEAK_SECRET}-never`,
-        `/home/${CANARY}/gone.spec.ts`,
-        folder,
-      ],
-      { LOUPE_FIXTURE_OUTPUT: outputFolder },
-    ));
-    report = readReport(outputFolder, `Exit code ${status}.\n${output}`);
+    // Leaves out no test: the secret is only there to be masked.
+    const run = playwright(['test', '--config', 'fixtures/leak.config.ts', '--grep-invert', `${SECRETS.LOUPE_LEAK_SECRET}-never`, `/home/${CANARY}/gone.spec.ts`, folder]);
+    ({ status, output, report: outputFolder } = run);
+    report = run.readReport();
   }, 120_000);
-
-  afterAll(() => {
-    if (workDir) rmSync(workDir, { recursive: true, force: true });
-  });
 
   const files = (): string[] => ['report.json', 'index.html'].map((file) => readFileSync(path.join(outputFolder, file), 'utf8'));
 
@@ -269,18 +241,12 @@ describe('the leak canary with history', () => {
   let outputs: string;
 
   const run = (name: string, env: Record<string, string> = {}): string => {
-    const folder = path.join(workDir, name);
-    const result = playwright(['test', '--config', 'fixtures/leak.config.ts', '--output', path.join(workDir, `results-${name}`), ...SELECTION], {
-      LOUPE_FIXTURE_OUTPUT: folder,
-      LOUPE_HISTORY: 'on',
-      LOUPE_HISTORY_DIR: history,
-      ...env,
-    });
-    readReport(folder, `Exit code ${result.status}.\n${result.output}`);
+    const result = playwright(['test', '--config', 'fixtures/leak.config.ts', ...SELECTION], { LOUPE_HISTORY: 'on', LOUPE_HISTORY_DIR: history, ...env });
+    result.readReport();
     outputs += result.output;
-    return folder;
+    return result.report;
   };
-  // No shell character (`|`): on Windows the command goes through cmd.exe. The test folder keeps every test in.
+  // The test folder keeps every test in.
   const SELECTION = [
     '--grep-invert',
     `${LATE.value}-never`,
@@ -433,9 +399,7 @@ describe('the leak canary with notes', () => {
   const written: Record<string, string> = {};
 
   const run = (name: string, env: Record<string, string> = {}): { folder: string; output: string } => {
-    const folder = path.join(workDir, name);
-    const result = playwright(['test', '--config', 'fixtures/leak.config.ts', '--output', path.join(workDir, `results-${name}`)], {
-      LOUPE_FIXTURE_OUTPUT: folder,
+    const result = playwright(['test', '--config', 'fixtures/leak.config.ts'], {
       LOUPE_HISTORY: 'on',
       LOUPE_HISTORY_DIR: history,
       // The late value is in redact.env from the start: the notes file is read whole on every run, with its redaction.
@@ -446,8 +410,8 @@ describe('the leak canary with notes', () => {
     });
     // The capture first: its failure explains a missing report.
     written[name] = readCapture(path.join(workDir, `loupe-output-${name}.txt`), `Exit code ${result.status}.\n${result.output}`);
-    readReport(folder, `Exit code ${result.status}.\n${result.output}`);
-    return { folder, output: result.output };
+    result.readReport();
+    return { folder: result.report, output: result.output };
   };
   const block = (folder: string): string => /<script id="loupe-history" type="application\/json">(.*?)<\/script>/s.exec(readFileSync(path.join(folder, 'index.html'), 'utf8'))?.[1] ?? '';
   /** The values found in `text`, raw or JSON-escaped (a Windows home in a JSON string doubles its backslashes). */

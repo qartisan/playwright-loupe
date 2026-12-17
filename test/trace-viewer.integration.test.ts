@@ -1,13 +1,13 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync, createReadStream } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync, createReadStream } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createServer, request, type Server } from 'node:http';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MIN_PLAYWRIGHT_TRACE_VIEWER, isBelow } from '../src/core/support.js';
-import { ROOT, VERSION_CONFIG, assertBuilt, playwright, readReport } from './helpers/fixtures.js';
+import { ROOT, VERSION_CONFIG, assertBuilt } from './helpers/fixtures.js';
+import { freshFolder, playwright, type PlaywrightRun } from './helpers/runs.js';
 import { schemaErrors } from './helpers/schema.js';
 
 const VIEWER_CONFIG = 'fixtures/trace-viewer.config.ts';
@@ -28,14 +28,15 @@ const files = (folder: string): string[] => readdirSync(folder, { recursive: tru
 
 describe('the bundled trace viewer in a real run', () => {
   let workDir: string;
-  let bundled: { folder: string; status: number | null; output: string };
+  let bundled: PlaywrightRun & { folder: string };
 
+  /** A run, its report read (it must write one); `prepare` fills its report folder before, as an earlier report would. */
   function run(name: string, env: Record<string, string>, config = VIEWER_CONFIG, prepare?: (folder: string) => void) {
-    const folder = path.join(workDir, name);
+    const folder = freshFolder(name);
     prepare?.(folder);
-    const { status, output } = playwright(['test', '--config', config, '--output', path.join(workDir, `results-${name}`)], { LOUPE_FIXTURE_OUTPUT: folder, ...env });
-    readReport(folder, `Exit code ${status}.\n${output}`);
-    return { folder, status, output };
+    const result = playwright(['test', '--config', config], env, { report: folder });
+    result.readReport();
+    return { ...result, folder };
   }
 
   /** A previous report's viewer, with a file today's viewer does not have. */
@@ -59,17 +60,14 @@ describe('the bundled trace viewer in a real run', () => {
 
   beforeAll(() => {
     assertBuilt();
-    workDir = mkdtempSync(path.join(tmpdir(), 'loupe-viewer-'));
+    workDir = freshFolder('viewer');
+    mkdirSync(workDir);
     bundled = run('bundled', { LOUPE_TRACE_VIEWER: 'bundled' }, VIEWER_CONFIG, staleViewer);
   }, 120_000);
 
-  afterAll(() => {
-    if (workDir) rmSync(workDir, { recursive: true, force: true });
-  });
-
   it('keeps the report valid and the viewer out of report.json, with the run passing', () => {
     expect(bundled.status, bundled.output).toBe(0);
-    const report = readReport(bundled.folder, bundled.output);
+    const report = bundled.readReport();
     expect(schemaErrors(report)).toEqual([]);
     expect(report.schemaVersion).toBe(2);
     // The fixture config's own name is the selection's `config`; nothing else may name the viewer.
@@ -114,18 +112,19 @@ describe('the bundled trace viewer in a real run', () => {
   }, 60_000);
 
   it('stops the run on an invalid LOUPE_TRACE_VIEWER', () => {
-    const result = playwright(['test', '--config', VIEWER_CONFIG, '--list'], { LOUPE_TRACE_VIEWER: 'on', LOUPE_FIXTURE_OUTPUT: path.join(workDir, 'invalid') });
+    const result = playwright(['test', '--config', VIEWER_CONFIG, '--list'], { LOUPE_TRACE_VIEWER: 'on' });
     expect(result.status).not.toBe(0);
     expect(result.output).toContain('LOUPE_TRACE_VIEWER must be one of "off", "bundled", got "on"');
   }, 60_000);
 
   /** Whatever goes wrong: one warning, exit code unchanged, a complete report, no viewer and no setting. */
   function expectWithoutViewer(name: string, core: string, warning: string): void {
-    const { folder, status, output } = run(name, { LOUPE_TRACE_VIEWER: 'bundled', LOUPE_FIXTURE_PLAYWRIGHT_CORE: core }, VIEWER_CONFIG, staleViewer);
+    const result = run(name, { LOUPE_TRACE_VIEWER: 'bundled', LOUPE_FIXTURE_PLAYWRIGHT_CORE: core }, VIEWER_CONFIG, staleViewer);
+    const { folder, status, output } = result;
     expect(status, output).toBe(0);
     expect(output).not.toContain('Error in reporter');
     expect(warnings(output)).toEqual([expect.stringContaining(warning)]);
-    const report = readReport(folder, output);
+    const report = result.readReport();
     expect(schemaErrors(report)).toEqual([]);
     expect(report.tests).toHaveLength(1);
     expect(files(folder)).toEqual(expect.arrayContaining(['data', 'index.html', 'report.json']));
@@ -152,18 +151,17 @@ describe('the bundled trace viewer in a real run', () => {
 
     /** Merges the blob with the option on; `core` and `blobVersion` replace what the reporter reads. */
     function merge(name: string, env: Record<string, string> = {}) {
-      const folder = path.join(workDir, name);
-      const { status, output } = playwright(['merge-reports', '--config', VIEWER_CONFIG, blobs], { LOUPE_FIXTURE_OUTPUT: folder, LOUPE_TRACE_VIEWER: 'bundled', ...env });
-      readReport(folder, `merge-reports exit code ${status}.\n${output}`);
-      return { folder, status, output };
+      const result = playwright(['merge-reports', '--config', VIEWER_CONFIG, blobs], { LOUPE_TRACE_VIEWER: 'bundled', ...env });
+      result.readReport();
+      return { ...result, folder: result.report };
     }
 
     beforeAll(() => {
-      const blobFolder = path.join(workDir, 'blob');
-      const result = playwright(['test', '--config', VIEWER_CONFIG, '--reporter', 'blob', '--output', path.join(workDir, 'results-blob')], { PLAYWRIGHT_BLOB_OUTPUT_DIR: blobFolder });
+      const blobFolder = freshFolder('blob');
+      const result = playwright(['test', '--config', VIEWER_CONFIG, '--reporter', 'blob'], { PLAYWRIGHT_BLOB_OUTPUT_DIR: blobFolder });
       const zips = existsSync(blobFolder) ? readdirSync(blobFolder).filter((file) => file.endsWith('.zip')) : [];
       if (zips.length === 0) throw new Error(`No blob (exit code ${result.status}).\n${result.output}`);
-      blobs = path.join(workDir, 'blobs');
+      blobs = freshFolder('blobs');
       mkdirSync(blobs);
       for (const zip of zips) copyFileSync(path.join(blobFolder, zip), path.join(blobs, zip));
     }, 120_000);
@@ -241,7 +239,7 @@ describe('the bundled trace viewer in a real run', () => {
     try {
       await expect.poll(() => (exited ? 'exited' : /Serving HTML report/.test(output) ? 'serving' : 'starting'), { timeout: 20_000 }).not.toBe('starting');
       expect(exited, broken('the server exited')).toBe(false);
-      const trace = readReport(bundled.folder, bundled.output).tests[0]?.attempts[0]?.attachments.find((attachment) => attachment.kind === 'trace')?.path;
+      const trace = bundled.readReport().tests[0]?.attempts[0]?.attachments.find((attachment) => attachment.kind === 'trace')?.path;
       for (const file of ['index.html', 'trace-viewer/index.html', trace]) {
         const response = await fetch(`http://127.0.0.1:${port}/${file}`);
         expect(response.status, broken(`${file} returned ${response.status}`)).toBe(200);
@@ -334,7 +332,7 @@ describe('the bundled trace viewer in a real run', () => {
         expect([...left].sort()).toEqual(['CONNECT control.third-party.test:443', 'GET http://control.third-party.test/']);
         left.length = 0;
 
-        const report = readReport(bundled.folder, bundled.output);
+        const report = bundled.readReport();
         const trace = report.tests[0]?.attempts[0]?.attachments.find((attachment) => attachment.kind === 'trace')?.path;
         await page.goto(`${origin}/trace-viewer/index.html?trace=${encodeURIComponent(`${origin}/${trace}`)}`);
 

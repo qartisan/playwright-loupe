@@ -1,16 +1,15 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { LoupeReport } from '../src/schema/v2.js';
-import { FIXTURE_CONFIG, ROOT, assertBuilt, findTest, playwright, readReport } from './helpers/fixtures.js';
+import { FIXTURE_CONFIG, ROOT, assertBuilt, findTest } from './helpers/fixtures.js';
+import { freshFolder, playwright } from './helpers/runs.js';
 import { schemaErrors } from './helpers/schema.js';
 
 const MERGE_CONFIG = 'fixtures/merge.config.ts';
 const SHARDS = 2;
 
 describe('sharded fixture suite merged through Loupe', () => {
-  let workDir: string;
   let mergedFolder: string;
   let mergeStatus: number | null;
   let merged: LoupeReport;
@@ -21,54 +20,30 @@ describe('sharded fixture suite merged through Loupe', () => {
 
   beforeAll(() => {
     assertBuilt();
-    workDir = mkdtempSync(path.join(tmpdir(), 'loupe-merge-'));
-    const blobs = path.join(workDir, 'blobs');
+    const blobs = freshFolder('blobs');
     mkdirSync(blobs);
 
     // Each shard writes its own blob folder (the blob reporter empties it first).
     for (let shard = 1; shard <= SHARDS; shard++) {
-      const blobFolder = path.join(workDir, `blob-${shard}`);
-      const result = playwright(
-        [
-          'test',
-          '--config',
-          FIXTURE_CONFIG,
-          '--shard',
-          `${shard}/${SHARDS}`,
-          '--reporter',
-          'blob',
-          '--output',
-          path.join(workDir, `test-results-${shard}`),
-        ],
-        { PLAYWRIGHT_BLOB_OUTPUT_DIR: blobFolder },
-      );
+      const blobFolder = freshFolder(`blob-${shard}`);
+      const result = playwright(['test', '--config', FIXTURE_CONFIG, '--shard', `${shard}/${SHARDS}`, '--reporter', 'blob'], { PLAYWRIGHT_BLOB_OUTPUT_DIR: blobFolder });
       const zips = existsSync(blobFolder) ? readdirSync(blobFolder).filter((file) => file.endsWith('.zip')) : [];
       if (zips.length === 0) throw new Error(`Shard ${shard} produced no blob (exit code ${result.status}).\n${result.output}`);
       for (const zip of zips) copyFileSync(path.join(blobFolder, zip), path.join(blobs, zip));
     }
 
-    mergedFolder = path.join(workDir, 'merged');
-    const merge = playwright(['merge-reports', '--config', MERGE_CONFIG, blobs], { LOUPE_FIXTURE_OUTPUT: mergedFolder });
+    const merge = playwright(['merge-reports', '--config', MERGE_CONFIG, blobs]);
+    mergedFolder = merge.report;
     mergeStatus = merge.status;
-    merged = readReport(mergedFolder, `merge-reports exit code ${merge.status}.\n${merge.output}`);
+    merged = merge.readReport();
 
     // Without --config, Loupe looks for its config file in the working directory.
-    const cwdFolder = path.join(workDir, 'merged-cwd');
-    const mergeFromCwd = playwright(
-      ['merge-reports', '--reporter', path.join(ROOT, 'dist/index.js'), blobs],
-      { LOUPE_OUTPUT_FOLDER: cwdFolder },
-      path.join(ROOT, 'fixtures'),
-    );
-    mergedFromCwd = readReport(cwdFolder, `merge-reports (no config) exit code ${mergeFromCwd.status}.\n${mergeFromCwd.output}`);
+    // No config, so the report folder through Loupe's own variable.
+    const mergeFromCwd = playwright(['merge-reports', '--reporter', path.join(ROOT, 'dist/index.js'), blobs], {}, { cwd: path.join(ROOT, 'fixtures'), reportVariable: 'LOUPE_OUTPUT_FOLDER' });
+    mergedFromCwd = mergeFromCwd.readReport();
 
-    const listFolder = path.join(workDir, 'list');
-    const list = playwright(['test', '--config', FIXTURE_CONFIG, '--list'], { LOUPE_FIXTURE_OUTPUT: listFolder });
-    listed = readReport(listFolder, `--list exit code ${list.status}.\n${list.output}`);
+    listed = playwright(['test', '--config', FIXTURE_CONFIG, '--list']).readReport();
   }, 360_000);
-
-  afterAll(() => {
-    if (workDir) rmSync(workDir, { recursive: true, force: true });
-  });
 
   it('merges without error', () => {
     expect(mergeStatus).toBe(0);

@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -26,53 +26,13 @@ export function assertBuilt(): void {
   }
 }
 
-/** Playwright's CLI, the one `npx playwright` starts: started with node itself, never through a shell. */
-export const PLAYWRIGHT_CLI = path.join(ROOT, 'node_modules', '@playwright', 'test', 'cli.js');
-
-/**
- * The environment of a Playwright run started by a test: this process's, without `npm_lifecycle_event`, which
- * `npm test` sets and Loupe would record as the run's npm script; then `env`, which may set it.
- */
-export function playwrightEnv(env: Record<string, string> = {}): NodeJS.ProcessEnv {
-  const base: NodeJS.ProcessEnv = { ...process.env };
-  delete base['npm_lifecycle_event'];
-  return { ...base, ...env };
-}
-
-/**
- * Runs `playwright <args>`, from the repository root unless `cwd` is given: Playwright's CLI started by node
- * itself, with no shell, so every argument reaches Playwright as written on every OS. Through cmd.exe (what a
- * shell is on Windows), Node joins the arguments unescaped: a `|` or `&` in one splits the command, and the run
- * never sees the rest. A test that means to go through a shell uses `pasteInShell`.
- *
- * Each run gets its own transform cache, removed afterwards. Vitest runs test
- * files in parallel, so several runs compile the same fixture files at once;
- * from Playwright 1.56, a run that compiles a file deletes the cached entries
- * of that file, including the source map another run has just written, and
- * that run then reports test lines of the compiled file
- * (https://github.com/microsoft/playwright/issues/43601). `PWTEST_CACHE_DIR`
- * is undocumented, but it is the workaround the Playwright maintainers advise
- * there.
- */
-export function playwright(
-  args: string[],
-  env: Record<string, string> = {},
-  cwd: string = ROOT,
-): { status: number | null; output: string } {
-  const cacheDir = mkdtempSync(path.join(tmpdir(), 'loupe-pw-cache-'));
-  try {
-    const result = spawnSync(process.execPath, [PLAYWRIGHT_CLI, ...args], { cwd, env: playwrightEnv({ PWTEST_CACHE_DIR: cacheDir, ...env }), encoding: 'utf8' });
-    const failed = result.error ? `\n${result.error.message}` : '';
-    return { status: result.status, output: `${result.stdout}\n${result.stderr}${failed}` };
-  } finally {
-    rmSync(cacheDir, { recursive: true, force: true });
-  }
-}
-
 /**
  * Runs `command` as pasted in a shell (bash; cmd.exe on Windows), from the
  * repository root. Asynchronous, so that several can run at once, each with
- * its own transform cache (see `playwright`).
+ * its own transform cache (see `playwright` in test/helpers/runs.ts). For
+ * `--list` runs with a reporter of their own only: they write no report and
+ * leave Playwright's output folder untouched, so they need no folder of their
+ * own; any other run goes through `playwright`.
  */
 export async function pasteInShell(command: string, env: Record<string, string> = {}): Promise<{ status: number | null; output: string }> {
   const cacheDir = mkdtempSync(path.join(tmpdir(), 'loupe-pw-cache-'));
@@ -92,12 +52,6 @@ export async function pasteInShell(command: string, env: Record<string, string> 
   } finally {
     rmSync(cacheDir, { recursive: true, force: true });
   }
-}
-
-export function readReport(outputFolder: string, context: string): LoupeReport {
-  const reportFile = path.join(outputFolder, 'report.json');
-  if (!existsSync(reportFile)) throw new Error(`No report produced.\n${context}`);
-  return JSON.parse(readFileSync(reportFile, 'utf8')) as LoupeReport;
 }
 
 /**

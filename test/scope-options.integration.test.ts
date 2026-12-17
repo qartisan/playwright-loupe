@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { optionChoices, optionKind, optionRole, type OptionKind } from '../src/core/scope.js';
-import { playwright } from './helpers/fixtures.js';
+import { playwright } from './helpers/runs.js';
 
 /**
  * Run scope reads the `playwright test` command line, and must know how each

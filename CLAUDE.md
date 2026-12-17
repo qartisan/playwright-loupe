@@ -71,6 +71,9 @@ Out of scope for phase 1 (prepare in the data model, do not implement): history,
 - The fixture suite in `fixtures/` **intentionally** contains failing, flaky, skipped and slow tests, plus screenshots, videos and traces. Never "fix" these tests.
 - The JSON produced from the fixture suite is snapshot-tested; any snapshot change must be intentional and reflected in the schema version when the shape changes.
 - Renderer work uses the Vite dev server fed with a sample JSON; no need to rerun Playwright for UI changes.
+- Every Playwright run in a test goes through `test/helpers/runs.ts` (`playwright`, `playwrightAsync`, `withTestServer`), never a spawn of its own. Each run gets a fresh output folder and a fresh report folder; two runs share one only when the test names it (`results` or `report` option), never through `--output` or the folder variables, which the helper refuses. A report is read only through the run that wrote it (`run.readReport()`), so a step never reads one an earlier run left. `test/runs.integration.test.ts` guards this.
+- Playwright is started with `process.execPath` and its CLI, with no shell, so every argument arrives as written on every OS (cmd.exe splits a command at `|` and `&`). `pasteInShell` (`test/helpers/fixtures.ts`) is the one deliberate exception, for commands pasted as a user would.
+- A config that a test server runs must read `LOUPE_FIXTURE_OUTPUT` as its `outputFolder` and `LOUPE_FIXTURE_RESULTS` as its `outputDir`: a test server takes no `--output` (see `fixtures/README.md`).
 
 ## Commands
 

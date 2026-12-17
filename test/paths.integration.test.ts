@@ -4,7 +4,8 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { errorSignature } from '../src/core/signature.js';
 import type { LoupeError, LoupeReport, Step, TestCase } from '../src/schema/v2.js';
-import { ROOT, assertBuilt, playwright, readReport } from './helpers/fixtures.js';
+import { ROOT, assertBuilt } from './helpers/fixtures.js';
+import { playwright } from './helpers/runs.js';
 import { schemaErrors } from './helpers/schema.js';
 
 /**
@@ -79,30 +80,27 @@ describe('paths in the report', () => {
     const as = (home: string) => ({ ...env, HOME: home, USERPROFILE: home });
     const configA = path.join(rootA, 'playwright.config.ts');
 
+    // Folders named, each its own: the results stay under the home, as in a real project, the reports under workDir.
     directFolder = path.join(workDir, 'direct');
     const rootsFile = path.join(workDir, 'roots.json');
-    const run = playwright(['test', '--config', configA], {
-      ...as(homeA),
-      LOUPE_FIXTURE_OUTPUT: directFolder,
-      LOUPE_FIXTURE_ROOTS: rootsFile,
-      LOUPE_FIXTURE_BUILD: path.join(ROOT, 'dist/core/build.js'),
-    });
+    const run = playwright(
+      ['test', '--config', configA],
+      { ...as(homeA), LOUPE_FIXTURE_ROOTS: rootsFile, LOUPE_FIXTURE_BUILD: path.join(ROOT, 'dist/core/build.js') },
+      { report: directFolder, results: path.join(rootA, 'test-results-direct') },
+    );
     directStatus = run.status;
-    direct = readReport(directFolder, `Exit code ${run.status}.\n${run.output}`);
+    direct = run.readReport();
     derived = JSON.parse(readFileSync(rootsFile, 'utf8')) as typeof derived;
 
     const blobFolder = path.join(workDir, 'blob');
-    const blob = playwright(['test', '--config', configA, '--reporter', 'blob'], { ...as(homeA), PLAYWRIGHT_BLOB_OUTPUT_DIR: blobFolder });
+    const blob = playwright(['test', '--config', configA, '--reporter', 'blob'], { ...as(homeA), PLAYWRIGHT_BLOB_OUTPUT_DIR: blobFolder }, { results: path.join(rootA, 'test-results-blob') });
     const zips = existsSync(blobFolder) ? readdirSync(blobFolder).filter((file) => file.endsWith('.zip')) : [];
     if (zips.length === 0) throw new Error(`No blob produced (exit code ${blob.status}).\n${blob.output}`);
 
     mergedFolder = path.join(workDir, 'merged');
-    const merge = playwright(['merge-reports', '--config', path.join(rootB, 'playwright.config.ts'), blobFolder], {
-      ...as(homeB),
-      LOUPE_FIXTURE_OUTPUT: mergedFolder,
-    });
+    const merge = playwright(['merge-reports', '--config', path.join(rootB, 'playwright.config.ts'), blobFolder], as(homeB), { report: mergedFolder });
     mergeStatus = merge.status;
-    merged = readReport(mergedFolder, `merge-reports exit code ${merge.status}.\n${merge.output}`);
+    merged = merge.readReport();
   }, 240_000);
 
   afterAll(() => {

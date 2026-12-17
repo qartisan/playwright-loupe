@@ -1,12 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { UNREADABLE_SELECTION_WARNING, selectionId } from '../src/core/selection.js';
 import { isBelow } from '../src/core/support.js';
 import type { LoupeReport, Selection } from '../src/schema/v2.js';
-import { ROOT, SCOPE_CONFIG, assertBuilt, playwright, readReport } from './helpers/fixtures.js';
+import { ROOT, SCOPE_CONFIG, assertBuilt } from './helpers/fixtures.js';
+import { playwright } from './helpers/runs.js';
 import { schemaErrors } from './helpers/schema.js';
 
 const { version } = createRequire(import.meta.url)('@playwright/test/package.json') as { version: string };
@@ -24,8 +23,6 @@ const SELECTED = ['main > runs when selected', 'setup > prepares'];
  * selection-golden.integration.test.ts.
  */
 describe('the selection of a real Playwright run', () => {
-  let workDir: string;
-
   interface Run {
     report: LoupeReport;
     selection: Selection;
@@ -34,13 +31,9 @@ describe('the selection of a real Playwright run', () => {
   }
 
   function run(name: string, args: string[], env: Record<string, string> = {}): Run {
-    const outputFolder = path.join(workDir, name);
-    const result = playwright(['test', '--config', SCOPE_CONFIG, '--output', path.join(workDir, `results-${name}`), ...args], {
-      LOUPE_FIXTURE_OUTPUT: outputFolder,
-      ...env,
-    });
-    const report = readReport(outputFolder, `Exit code ${result.status}.\n${result.output}`);
-    expect(result.status, result.output).toBe(0);
+    const result = playwright(['test', '--config', SCOPE_CONFIG, ...args], env);
+    const report = result.readReport();
+    expect(result.status, `${name} run\n${result.output}`).toBe(0);
     expect(schemaErrors(report)).toEqual([]);
     // The id is that of what the report holds: computed on the recorded form.
     expect(report.run.selection.id).toBe(selectionId(report.run.selection));
@@ -49,11 +42,6 @@ describe('the selection of a real Playwright run', () => {
 
   beforeAll(() => {
     assertBuilt();
-    workDir = mkdtempSync(path.join(tmpdir(), 'loupe-selection-'));
-  });
-
-  afterAll(() => {
-    if (workDir) rmSync(workDir, { recursive: true, force: true });
   });
 
   it('records a plain run: every default project, the config name, never compared because of its test.only', () => {

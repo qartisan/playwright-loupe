@@ -1,9 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { LoupeReport } from '../src/schema/v2.js';
-import { VERSION_CONFIG, assertBuilt, playwright, readReport } from './helpers/fixtures.js';
+import { VERSION_CONFIG, assertBuilt } from './helpers/fixtures.js';
+import { playwright } from './helpers/runs.js';
 import { schemaErrors } from './helpers/schema.js';
 
 interface VersionRun {
@@ -32,30 +30,19 @@ const warnings = (output: string): string[] => output.split('\n').filter((line) 
  * reads it: same result on every Playwright version CI runs.
  */
 describe('Playwright version warning in a real run', () => {
-  let workDir: string;
   const runs = new Map<string, VersionRun>();
 
   function run(version: string): VersionRun {
     const known = runs.get(version);
     if (known) return known;
-    const outputFolder = path.join(workDir, `report-${runs.size}`);
-    const result = playwright(['test', '--config', VERSION_CONFIG, '--output', path.join(workDir, `results-${runs.size}`)], {
-      LOUPE_FIXTURE_OUTPUT: outputFolder,
-      LOUPE_FIXTURE_PLAYWRIGHT_VERSION: version,
-    });
-    const report = readReport(outputFolder, `Exit code ${result.status}.\n${result.output}`);
-    const done = { ...result, report };
+    const result = playwright(['test', '--config', VERSION_CONFIG], { LOUPE_FIXTURE_PLAYWRIGHT_VERSION: version });
+    const done = { status: result.status, output: result.output, report: result.readReport() };
     runs.set(version, done);
     return done;
   }
 
   beforeAll(() => {
     assertBuilt();
-    workDir = mkdtempSync(path.join(tmpdir(), 'loupe-version-'));
-  });
-
-  afterAll(() => {
-    if (workDir) rmSync(workDir, { recursive: true, force: true });
   });
 
   it('writes one warning line below the supported version, and still passes', () => {

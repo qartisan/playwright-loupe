@@ -1,9 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { LoupeReport } from '../src/schema/v2.js';
-import { INTERNALS_CONFIG, assertBuilt, playwright, readReport } from './helpers/fixtures.js';
+import { INTERNALS_CONFIG, assertBuilt } from './helpers/fixtures.js';
+import { playwright } from './helpers/runs.js';
 import { schemaErrors } from './helpers/schema.js';
 
 /**
@@ -14,18 +12,13 @@ import { schemaErrors } from './helpers/schema.js';
  * precise data at worst.
  */
 describe('Playwright internals missing or reshaped in a real run', () => {
-  let workDir: string;
   const reports = new Map<string, LoupeReport>();
 
   function run(scenario: string): LoupeReport {
     const known = reports.get(scenario);
     if (known) return known;
-    const outputFolder = path.join(workDir, scenario);
-    const result = playwright(['test', '--config', INTERNALS_CONFIG, '--output', path.join(workDir, `results-${scenario}`)], {
-      LOUPE_FIXTURE_OUTPUT: outputFolder,
-      LOUPE_FIXTURE_INTERNALS: scenario,
-    });
-    const report = readReport(outputFolder, `Exit code ${result.status}.\n${result.output}`);
+    const result = playwright(['test', '--config', INTERNALS_CONFIG], { LOUPE_FIXTURE_INTERNALS: scenario });
+    const report = result.readReport();
     expect(result.status, result.output).toBe(0);
     expect(result.output).not.toMatch(/Error in reporter|TypeError/);
     reports.set(scenario, report);
@@ -34,11 +27,6 @@ describe('Playwright internals missing or reshaped in a real run', () => {
 
   beforeAll(() => {
     assertBuilt();
-    workDir = mkdtempSync(path.join(tmpdir(), 'loupe-internals-'));
-  });
-
-  afterAll(() => {
-    if (workDir) rmSync(workDir, { recursive: true, force: true });
   });
 
   it('reads the internals when Playwright provides them', () => {

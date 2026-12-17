@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { sanitizeRemote } from '../src/core/metadata.js';
 import type { LoupeReport } from '../src/schema/v2.js';
-import { ROOT, assertBuilt, playwright, readReport } from './helpers/fixtures.js';
+import { ROOT, assertBuilt } from './helpers/fixtures.js';
+import { freshFolder, playwright } from './helpers/runs.js';
 import { schemaErrors } from './helpers/schema.js';
 
 const GIT_CONFIG = 'fixtures/git.config.ts';
@@ -38,20 +38,13 @@ function gitOutput(...args: string[]): string | null {
 }
 
 describe('sources of run.git in a real run', () => {
-  let workDir: string;
   /** What Loupe's own reads should find in this checkout (all null outside a repository). */
   let local: LoupeReport['run']['git'];
 
   /** Runs the git fixture suite (or lists it) and returns its report; every report must validate against the schema. */
   function run(name: string, env: Record<string, string>, list = false): LoupeReport {
-    const outputFolder = path.join(workDir, name);
-    // Its own output folder (--output): Playwright empties it at the start of a run.
-    const result = playwright(['test', '--config', GIT_CONFIG, '--output', path.join(workDir, `results-${name}`), ...(list ? ['--list'] : [])], {
-      ...NO_CI,
-      ...env,
-      LOUPE_FIXTURE_OUTPUT: outputFolder,
-    });
-    const report = readReport(outputFolder, `Exit code ${result.status}.\n${result.output}`);
+    const result = playwright(['test', '--config', GIT_CONFIG, ...(list ? ['--list'] : [])], { ...NO_CI, ...env });
+    const report = result.readReport();
     expect(result.status).toBe(0);
     expect(schemaErrors(report)).toEqual([]);
     return report;
@@ -59,7 +52,6 @@ describe('sources of run.git in a real run', () => {
 
   beforeAll(() => {
     assertBuilt();
-    workDir = mkdtempSync(path.join(tmpdir(), 'loupe-git-run-'));
     const ref = gitOutput('symbolic-ref', '--quiet', 'HEAD');
     const remote = gitOutput('config', '--get', 'remote.origin.url');
     local = {
@@ -67,10 +59,6 @@ describe('sources of run.git in a real run', () => {
       branch: ref?.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : null,
       remote: remote === null ? null : sanitizeRemote(remote),
     };
-  });
-
-  afterAll(() => {
-    if (workDir) rmSync(workDir, { recursive: true, force: true });
   });
 
   it('reads commit, branch and remote from the local repository by default', () => {
@@ -109,28 +97,26 @@ describe('sources of run.git in a real run', () => {
   // option: without it, a merged report would take this checkout's HEAD.
   it('takes no local commit in a report written by merge-reports', (context) => {
     if (local.commit === null) context.skip('not in a git checkout: a local commit could not show');
-    const blobFolder = path.join(workDir, 'blob');
-    const blob = playwright(['test', '--config', GIT_CONFIG, '--reporter', 'blob', '--output', path.join(workDir, 'results-blob')], { ...NO_CI, PLAYWRIGHT_BLOB_OUTPUT_DIR: blobFolder });
+    const blobFolder = freshFolder('blob');
+    const blob = playwright(['test', '--config', GIT_CONFIG, '--reporter', 'blob'], { ...NO_CI, PLAYWRIGHT_BLOB_OUTPUT_DIR: blobFolder });
     const zips = existsSync(blobFolder) ? readdirSync(blobFolder).filter((file) => file.endsWith('.zip')) : [];
     if (zips.length === 0) throw new Error(`No blob produced (exit code ${blob.status}).\n${blob.output}`);
-    const blobs = path.join(workDir, 'blobs');
+    const blobs = freshFolder('blobs');
     mkdirSync(blobs);
     for (const zip of zips) copyFileSync(path.join(blobFolder, zip), path.join(blobs, zip));
 
-    const outputFolder = path.join(workDir, 'merged');
-    const merge = playwright(['merge-reports', '--config', GIT_CONFIG, blobs], { ...NO_CI, LOUPE_FIXTURE_OUTPUT: outputFolder });
-    const report = readReport(outputFolder, `merge-reports exit code ${merge.status}.\n${merge.output}`);
+    const merge = playwright(['merge-reports', '--config', GIT_CONFIG, blobs], NO_CI);
+    const report = merge.readReport();
     expect(merge.status, merge.output).toBe(0);
     expect(schemaErrors(report)).toEqual([]);
     expect(report.run.git).toEqual(NOTHING);
   }, 120_000);
 
   it('stops the run on any other LOUPE_GIT_LOCAL value', () => {
-    const outputFolder = path.join(workDir, 'invalid');
-    const result = playwright(['test', '--config', GIT_CONFIG, '--list'], { LOUPE_GIT_LOCAL: 'yes', LOUPE_FIXTURE_OUTPUT: outputFolder });
+    const result = playwright(['test', '--config', GIT_CONFIG, '--list'], { LOUPE_GIT_LOCAL: 'yes' });
     expect(result.status).not.toBe(0);
     expect(result.output).toContain('Loupe: invalid configuration.');
     expect(result.output).toContain('LOUPE_GIT_LOCAL must be one of "true", "false", "1", "0", got "yes"');
-    expect(existsSync(outputFolder)).toBe(false);
+    expect(existsSync(result.report)).toBe(false);
   }, 120_000);
 });

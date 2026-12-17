@@ -1,14 +1,14 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { errorGroups } from '../src/renderer/dashboard.js';
 import { failurePoints } from '../src/renderer/failure-points/points.js';
 import { isSecondaryError, isTestTimeout } from '../src/renderer/secondary.js';
 import { paletteReference } from '../src/shared/palette.js';
 import type { Annotation, Attachment, LoupeReport, Step } from '../src/schema/v2.js';
 import { FIXTURE_PASSWORD, FIXTURE_SECRET } from '../fixtures/redaction-values.js';
-import { FIXTURE_CONFIG, assertBuilt, findTest, playwright, readReport, userSteps } from './helpers/fixtures.js';
+import { FIXTURE_CONFIG, assertBuilt, findTest, userSteps } from './helpers/fixtures.js';
+import { playwright } from './helpers/runs.js';
 import { schemaErrors } from './helpers/schema.js';
 
 const PROJECTS = ['chromium-a', 'chromium-b'];
@@ -92,7 +92,6 @@ function normalize(report: LoupeReport): unknown {
 }
 
 describe('fixture suite with the built reporter', () => {
-  let workDir: string;
   let outputFolder: string;
   let exitCode: number | null;
   let report: LoupeReport;
@@ -101,21 +100,13 @@ describe('fixture suite with the built reporter', () => {
 
   beforeAll(() => {
     assertBuilt();
-    workDir = mkdtempSync(path.join(tmpdir(), 'loupe-fixtures-'));
-    outputFolder = path.join(workDir, 'report');
-
-    const result = playwright(['test', '--config', FIXTURE_CONFIG, '--output', path.join(workDir, 'test-results')], {
-      LOUPE_FIXTURE_OUTPUT: outputFolder,
-    });
+    const result = playwright(['test', '--config', FIXTURE_CONFIG]);
+    outputFolder = result.report;
     exitCode = result.status;
-    report = readReport(outputFolder, `Exit code ${exitCode}.\n${result.output}`);
+    report = result.readReport();
     html = readFileSync(path.join(outputFolder, 'index.html'), 'utf8');
     json = readFileSync(path.join(outputFolder, 'report.json'), 'utf8');
   }, 240_000);
-
-  afterAll(() => {
-    if (workDir) rmSync(workDir, { recursive: true, force: true });
-  });
 
   it('exits with code 1 because of the intentional failures', () => {
     expect(exitCode).toBe(1);

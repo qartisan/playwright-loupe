@@ -1,15 +1,15 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { TOKENS } from '../fixtures/retry-rules/conditions.js';
 import { CI_PROVIDERS } from '../src/core/metadata.js';
 import { isBelow } from '../src/core/support.js';
 import { ATTEMPT_CODES, OUTCOME_CODES, type HistoryRunFile } from '../src/schema/history-v1.js';
 import type { LoupeReport } from '../src/schema/v2.js';
-import { REPORT_WRITTEN, assertBuilt, playwright, readCapture, readReport } from './helpers/fixtures.js';
+import { REPORT_WRITTEN, assertBuilt, readCapture } from './helpers/fixtures.js';
+import { freshFolder, playwright } from './helpers/runs.js';
 
 /**
  * Playwright 1.66 retry rules (`retries` as a list of `{ count, condition }`)
@@ -57,7 +57,6 @@ interface Run {
 }
 
 const runs = {} as Record<Strategy, Run>;
-let workDir: string;
 
 const filesUnder = (dir: string): string[] => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath, entry.name));
 const text = (file: string): string => (file.endsWith('.gz') ? gunzipSync(readFileSync(file)) : readFileSync(file)).toString('utf8');
@@ -67,23 +66,20 @@ const attempts = (report: LoupeReport): Record<string, string> => Object.fromEnt
 describe.runIf(RULES)(`Playwright 1.66 retry rules and strategies${RULES ? '' : ` (skipped: Playwright ${version} has no retry rules)`}`, () => {
   beforeAll(() => {
     assertBuilt();
-    workDir = mkdtempSync(path.join(tmpdir(), 'loupe-retry-rules-'));
     for (const strategy of STRATEGIES) {
-      const dir = path.join(workDir, strategy);
+      // Report, history and capture side by side: `written` names each file by its path in this folder.
+      const dir = freshFolder(strategy);
       const [output, history, capture] = ['report', 'history', 'loupe-output.txt'].map((name) => path.join(dir, name)) as [string, string, string];
-      const result = playwright(['test', '--config', CONFIG, '--output', path.join(dir, 'results')], {
-        ...LOCAL,
-        LOUPE_HISTORY: 'on',
-        LOUPE_HISTORY_DIR: history,
-        LOUPE_FIXTURE_OUTPUT: output,
-        LOUPE_FIXTURE_STRATEGY: strategy,
-        LOUPE_FIXTURE_CAPTURE: capture,
-      });
+      const result = playwright(
+        ['test', '--config', CONFIG],
+        { ...LOCAL, LOUPE_HISTORY: 'on', LOUPE_HISTORY_DIR: history, LOUPE_FIXTURE_STRATEGY: strategy, LOUPE_FIXTURE_CAPTURE: capture },
+        { report: output },
+      );
       // loupe-capture.ts makes the folder: no run creates it before. Read first, as its failure explains the others.
       const loupeOutput = readCapture(capture, result.output);
       // Its failures are intentional.
       expect(result.status, result.output).toBe(1);
-      const report = readReport(output, result.output);
+      const report = result.readReport();
       const [runFile] = filesUnder(path.join(history, 'runs'));
       runs[strategy] = {
         report,
@@ -92,10 +88,6 @@ describe.runIf(RULES)(`Playwright 1.66 retry rules and strategies${RULES ? '' : 
       };
     }
   }, 120_000);
-
-  afterAll(() => {
-    if (workDir) rmSync(workDir, { recursive: true, force: true });
-  });
 
   it('write no condition of a rule: not in the report, the run file or Loupe output', () => {
     for (const strategy of STRATEGIES) {

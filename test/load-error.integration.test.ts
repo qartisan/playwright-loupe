@@ -1,9 +1,9 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { LoupeReport, RunError } from '../src/schema/v2.js';
-import { LOAD_ERROR_CONFIG, assertBuilt, playwright, readReport } from './helpers/fixtures.js';
+import { LOAD_ERROR_CONFIG, assertBuilt } from './helpers/fixtures.js';
+import { freshFolder, playwright } from './helpers/runs.js';
 import { schemaErrors } from './helpers/schema.js';
 
 const TAG = '@shard-a';
@@ -20,7 +20,6 @@ function expectLoadError(error: RunError | undefined): void {
 }
 
 describe('suite with a spec file that fails to load', () => {
-  let workDir: string;
   let exitCode: number | null;
   let report: LoupeReport;
   let merged: LoupeReport;
@@ -30,39 +29,32 @@ describe('suite with a spec file that fails to load', () => {
 
   beforeAll(() => {
     assertBuilt();
-    workDir = mkdtempSync(path.join(tmpdir(), 'loupe-load-error-'));
-
-    const outputFolder = path.join(workDir, 'report');
-    // Its own output folder (--output): Playwright empties it at the start of a run, load errors or not.
-    const run = playwright(['test', '--config', LOAD_ERROR_CONFIG, '--output', path.join(workDir, 'results')], { LOUPE_FIXTURE_OUTPUT: outputFolder });
+    const run = playwright(['test', '--config', LOAD_ERROR_CONFIG]);
     exitCode = run.status;
-    report = readReport(outputFolder, `Exit code ${exitCode}.\n${run.output}`);
+    report = run.readReport();
 
     // The same run through a blob report and merge-reports.
     /** Runs the suite with the blob reporter, merges the blob and returns the merged report and output. */
     const blobAndMerge = (name: string, env: Record<string, string> = {}): { report: LoupeReport; output: string } => {
-      const blobFolder = path.join(workDir, `blob-${name}`);
-      const blob = playwright(['test', '--config', LOAD_ERROR_CONFIG, '--reporter', 'blob', '--output', path.join(workDir, `results-${name}`)], {
+      const blobFolder = freshFolder(`blob-${name}`);
+      const blob = playwright(['test', '--config', LOAD_ERROR_CONFIG, '--reporter', 'blob'], {
         ...env,
         PLAYWRIGHT_BLOB_OUTPUT_DIR: blobFolder,
       });
       const zips = existsSync(blobFolder) ? readdirSync(blobFolder).filter((file) => file.endsWith('.zip')) : [];
       if (zips.length === 0) throw new Error(`No blob produced (exit code ${blob.status}).\n${blob.output}`);
-      const blobs = path.join(workDir, `blobs-${name}`);
+      const blobs = freshFolder(`blobs-${name}`);
       mkdirSync(blobs);
       for (const zip of zips) copyFileSync(path.join(blobFolder, zip), path.join(blobs, zip));
 
-      const mergedFolder = path.join(workDir, `merged-${name}`);
-      const merge = playwright(['merge-reports', '--config', LOAD_ERROR_CONFIG, blobs], { LOUPE_FIXTURE_OUTPUT: mergedFolder });
-      return { report: readReport(mergedFolder, `merge-reports exit code ${merge.status}.\n${merge.output}`), output: merge.output };
+      const merge = playwright(['merge-reports', '--config', LOAD_ERROR_CONFIG, blobs]);
+      return { report: merge.readReport(), output: merge.output };
     };
     ({ report: merged, output: mergeOutput } = blobAndMerge('plain'));
     ({ report: mergedTagged } = blobAndMerge('tagged', { LOUPE_FIXTURE_TAG: TAG }));
   }, 240_000);
 
-  afterAll(() => {
-    if (workDir) rmSync(workDir, { recursive: true, force: true });
-  });
+
 
   it('fails the run', () => {
     expect(exitCode).toBe(1);

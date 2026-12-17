@@ -8,7 +8,8 @@ import type { LoupeReporterOptions } from '../src/config/index.js';
 // stream key and adds a reporter that sets that branch only at the end of the
 // run (history-late-branch-reporter.mjs). LOUPE_FIXTURE_NOTES sets
 // history.notes (a path, or `off` for false), so no test reads a notes file in
-// fixtures/; LOUPE_FIXTURE_INCLUDE sets history.include.
+// fixtures/; LOUPE_FIXTURE_INCLUDE sets history.include. LOUPE_FIXTURE_RESULTS
+// sets outputDir, for a test server, which has no --output.
 
 const maxRuns = process.env['LOUPE_FIXTURE_MAX_RUNS'];
 const lateBranch = process.env['LOUPE_FIXTURE_LATE_BRANCH'];
@@ -34,4 +35,5 @@ export default defineConfig({
   workers: 1,
   reporter: [...blob, ...late, ['../dist/index.js', loupeOptions]],
   projects: [{ name: 'history' }],
+  ...(process.env['LOUPE_FIXTURE_RESULTS'] ? { outputDir: process.env['LOUPE_FIXTURE_RESULTS'] } : {}),
 });

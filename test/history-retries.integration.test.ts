@@ -1,14 +1,14 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { CI_PROVIDERS } from '../src/core/metadata.js';
 import { isBelow } from '../src/core/support.js';
 import type { EmbeddedHistory, HistoryRunFile } from '../src/schema/history-v1.js';
 import type { LoupeReport } from '../src/schema/v2.js';
 import { analyzeHistory } from '../src/shared/history.js';
-import { assertBuilt, playwright, readReport } from './helpers/fixtures.js';
+import { assertBuilt } from './helpers/fixtures.js';
+import { freshFolder, playwright } from './helpers/runs.js';
 import { readRunFile } from './helpers/history.js';
 
 /**
@@ -30,34 +30,20 @@ const LOCAL: Record<string, string> = {
   LOUPE_GIT_LOCAL: '0',
 };
 
-let workDir: string;
-
 beforeAll(() => {
   assertBuilt();
-  workDir = mkdtempSync(path.join(tmpdir(), 'loupe-history-retries-'));
-});
-
-afterAll(() => {
-  if (workDir) rmSync(workDir, { recursive: true, force: true });
 });
 
 /** Runs the fixture twice in a new history folder: the second report embeds the first run. */
 function twoRuns(name: string, env: Record<string, string> = {}): { file: HistoryRunFile; report: LoupeReport; block: EmbeddedHistory } {
-  const history = path.join(workDir, name, 'loupe-history');
+  const history = freshFolder(`${name}-history`);
   const reports: LoupeReport[] = [];
   let html = '';
   for (const run of ['first', 'second']) {
-    const output = path.join(workDir, name, run);
-    const result = playwright(['test', '--config', CONFIG, '--output', path.join(workDir, name, `results-${run}`)], {
-      ...LOCAL,
-      ...env,
-      LOUPE_HISTORY: 'on',
-      LOUPE_HISTORY_DIR: history,
-      LOUPE_FIXTURE_OUTPUT: output,
-    });
-    expect(result.status, result.output).toBe(0);
-    reports.push(readReport(output, result.output));
-    html = readFileSync(path.join(output, 'index.html'), 'utf8');
+    const result = playwright(['test', '--config', CONFIG], { ...LOCAL, ...env, LOUPE_HISTORY: 'on', LOUPE_HISTORY_DIR: history });
+    expect(result.status, `${run} run\n${result.output}`).toBe(0);
+    reports.push(result.readReport());
+    html = readFileSync(path.join(result.report, 'index.html'), 'utf8');
   }
   const first = readdirSync(path.join(history, 'runs')).sort()[0] as string;
   const file = JSON.parse(readRunFile(path.join(history, 'runs', first))) as HistoryRunFile;
