@@ -289,7 +289,9 @@ function Strip({ cells, include, notes, source }: { cells: readonly StripCell[];
               <span
                 key={cell.run.id}
                 role="option"
-                aria-selected={index === selected}
+                // A run chosen: it alone says so; the others carry nothing, or Orca says "not selected" after each. None
+                // chosen: "false" on every run, since without any aria-selected Chromium takes the focused one as selected.
+                aria-selected={selected === null ? 'false' : index === selected ? 'true' : undefined}
                 class={classes.filter(Boolean).join(' ')}
                 tabIndex={index === active ? 0 : -1}
                 data-cell={index}

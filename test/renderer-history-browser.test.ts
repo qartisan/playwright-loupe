@@ -412,7 +412,9 @@ describe('history on the Overview and in the filters (file://)', { timeout: 60_0
   it('a current run never compared: no delta, every reason named', async () => {
     const page = await open('not-comparable', '#/');
     expect(await zone(page).locator('.history-delta').count()).toBe(0);
-    expect(await zone(page).locator('.history-note').first().innerText()).toBe('This run is never compared with earlier runs: global timeout reached.');
+    expect(await zone(page).locator('.history-note').first().innerText()).toBe(
+      'Not compared with earlier runs: this run stopped at the global timeout, so its results are incomplete.',
+    );
     await page.close();
   });
 
@@ -841,13 +843,14 @@ describe('history on the Overview and in the filters (file://)', { timeout: 60_0
       await page.close();
     });
 
-    it.each(['Enter', ' '] as const)('%j selects the focused run and opens its details; focus stays on its option; again closes them', async (key) => {
+    it.each(['Enter', 'NumpadEnter', ' '] as const)('%j selects the focused run and opens its details; focus stays on its option; again closes them', async (key) => {
       const page = await open('normal', testHash(failing));
       await cells(page).nth(4).focus();
       await page.keyboard.press(key);
       await expectLocator(region(page)).toHaveAttribute('data-run-id', (await cells(page).nth(4).getAttribute('data-run-id')) ?? '');
       await expectLocator(cells(page).nth(4)).toHaveAttribute('aria-selected', 'true');
-      expect(await page.locator('[role="option"][aria-selected="true"]').count()).toBe(1);
+      // A run chosen: it alone carries aria-selected, so no other is read "not selected".
+      expect(await page.locator('[role="option"][aria-selected]').count()).toBe(1);
       expect(await focusedCell(page)).toBe('4');
       // Another run: moving to it changes nothing, choosing it shows it.
       await page.keyboard.press('ArrowRight');
@@ -856,7 +859,9 @@ describe('history on the Overview and in the filters (file://)', { timeout: 60_0
       await expectLocator(region(page)).toHaveAttribute('data-run-id', (await cells(page).nth(5).getAttribute('data-run-id')) ?? '');
       await page.keyboard.press(key);
       await expectLocator(region(page)).toHaveCount(0);
+      // None chosen: "false" on every run, or Chromium would take the focused run as selected.
       expect(await page.locator('[role="option"][aria-selected="true"]').count()).toBe(0);
+      expect(await page.locator('[role="option"]:not([aria-selected="false"])').count()).toBe(0);
       expect(await focusedCell(page)).toBe('5');
       await page.close();
     });

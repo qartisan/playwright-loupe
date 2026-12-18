@@ -113,19 +113,19 @@ A command typed by hand works as well: the same options, written the same way, g
 
 Some runs are never compared at run level, whatever their selection, because what they ran depends on the moment, or because they did not run to their end. Their results still count in each test's history.
 
-| Run | The report says |
-| --- | --- |
-| `LOUPE_RUN_SCOPE=partial` | LOUPE_RUN_SCOPE=partial |
-| `--last-failed`: which tests run depends on the run before | --last-failed |
-| `--only-changed`: which tests run depends on the working tree | --only-changed |
-| A `test.only` or `describe.only` in effect | test.only |
-| An option of `playwright test` this Loupe does not know (a newer Playwright): what it selects is unknown | option unknown to Loupe: `--option` |
-| Interrupted (Ctrl+C) | interrupted |
-| Stopped by the global timeout (`globalTimeout`) | global timeout reached |
-| Stopped by `maxFailures` before every test ran | stopped by --max-failures |
-| No `playwright test` command line to read (a programmatic launch, a wrapper) | selection not readable |
+| Run | The verdict says, after "Not compared with earlier runs:" | In a strip and in Run details |
+| --- | --- | --- |
+| `LOUPE_RUN_SCOPE=partial` | LOUPE_RUN_SCOPE=partial was set, which asks never to compare this run. | LOUPE_RUN_SCOPE=partial |
+| `--last-failed` | this run reran only the tests that failed before (--last-failed), so its tests depend on the run before. | --last-failed |
+| `--only-changed` | this run ran only the tests of changed files (--only-changed), so its tests depend on the working tree. | --only-changed |
+| A `test.only` or `describe.only` in effect | a test.only or describe.only limited this run to the tests it marks, a choice of the moment. | test.only |
+| An option of `playwright test` this Loupe does not know (a newer Playwright) | this run used an option unknown to this Loupe (`--option`), so what it selected is unknown. | option unknown to Loupe: `--option` |
+| Interrupted (Ctrl+C) | this run was interrupted, so its results are incomplete. | interrupted |
+| Stopped by the global timeout (`globalTimeout`) | this run stopped at the global timeout, so its results are incomplete. | global timeout reached |
+| Stopped by `maxFailures` before every test ran | this run stopped at the maximum number of failures (--max-failures), so its results are incomplete. | stopped by --max-failures |
+| No `playwright test` command line to read (a programmatic launch, a wrapper) | Loupe could not read how this run chose its tests, so it cannot tell which runs chose the same ones. | selection not readable |
 
-The verdict of such a run says "This run is never compared with earlier runs: interrupted.", and such a run in a strip "Run never compared (--last-failed): used in this test's history, not in run comparisons". An option Loupe does not know, and a selection it cannot read, also give one `Loupe: …` line on stderr; the line names the options, never their values. An IDE run (the VS Code extension, UI mode, watch mode) gets no such line: it is never compared anyway ([Origins](#origins)). A run whose setup project failed stays comparable: it ran to its end.
+The verdict of the current run says what happened and why it prevents a comparison, in a sentence: "Not compared with earlier runs: this run stopped at the global timeout, so its results are incomplete." (several reasons are joined by semicolons). A past run in a strip says it in short: "Run never compared (--last-failed): used in this test's history, not in run comparisons", and so does the "Compared" row of Run details: "never: global timeout reached". An option Loupe does not know, and a selection it cannot read, also give one `Loupe: …` line on stderr; the line names the options, never their values. An IDE run (the VS Code extension, UI mode, watch mode) gets no such line: it is never compared anyway ([Origins](#origins)). A run whose setup project failed stays comparable: it ran to its end.
 
 **`LOUPE_RUN_SCOPE`.** `full` gives a run the selection of a plain `playwright test` of the same config, so it is compared with plain runs: what its command line selected is left out. It is still never compared when it was interrupted, timed out or stopped by `maxFailures`. `partial` makes it never compared. See [Selection](schema/v2.md#selection).
 
@@ -206,7 +206,7 @@ The report says this in a "What the history states mean" disclosure, on the Over
 
 The verdict gains a History zone, titled with the stream:
 
-- **The change since the previous run** that counts at run level: "Since the previous run with the same selection (12 Nov, 14:03): pass rate +3 pts · 2 fewer failed tests" (the pass rate is the one of the [report](schema/v2.md#stats): passed / (total − skipped)). A plain run says "Since the previous full run", and with `history.include: 'all'`, "Since the previous run". There is no delta when the current run does not count at run level, or when no earlier run does, and one line says why: "This run is never compared with earlier runs: --last-failed.", "This run comes from the IDE …", "This run is excluded (reason) …", "No earlier run with this selection in this stream to compare with." ("No earlier full run …" for a plain run).
+- **The change since the previous run** that counts at run level: "Since the previous run with the same selection (12 Nov, 14:03): pass rate +3 pts · 2 fewer failed tests" (the pass rate is the one of the [report](schema/v2.md#stats): passed / (total − skipped)). A plain run says "Since the previous full run", and with `history.include: 'all'`, "Since the previous run". There is no delta when the current run does not count at run level, or when no earlier run does, and one line says why: "Not compared with earlier runs: this run reran only the tests that failed before (--last-failed), so its tests depend on the run before.", "This run comes from the IDE …", "This run is excluded (reason) …", "No earlier run with this selection in this stream to compare with." ("No earlier full run …" for a plain run).
 - **The number of tests in each state** below, each linking to the Tests view filtered on it (`#/tests?history=new-failure`). A count of 0 stays plain text.
 - **Notes**, set apart from the rest, when the past is not complete or the report left something out (see [Run-level notes](#run-level-notes)).
 
@@ -252,7 +252,7 @@ A failing test's state also shows in its header, right after its status, as the 
 
 **The strip** shows each result by its colour and its shape: a tick for passed, a cross for failed, curved arrows for flaky (passed on retry), a dash for skipped, an empty dotted circle for no result (the test was not in that run). A run whose results the test's history does not use (an excluded run) is drawn hollow, with a dashed outline. A run it uses but run comparisons leave out (another test selection or none recorded, a run never compared, an IDE run) has a dot under its cell, and whenever a dot is shown, a line under the strip says what it means: "A dot under a run marks a run that run comparisons leave out: another test selection (or none recorded), a run never compared, or a run from the IDE."
 
-**Choosing a run.** The strip is a list of runs to choose from, "Runs of this test: select one to see its details", one tab stop: the arrow keys move between runs without choosing one, Home and End go to the ends. Each run has a short name, such as "12 November 2026 at 14:03 GMT+1, CI, failed, Timeout", plus one word when it is drawn apart, "excluded", "not compared", "no selection" or "other selection" (dates in the browser's locale, the month written out so screen readers speak it well); never a reason or a note, which are in its details. A click, a tap, Enter or Space chooses a run, focus staying on it. Nothing opens on hover; while no run is chosen, a muted line says "Select a run to see its details." The chosen run has a ring of its own, apart from the focus outline, in both themes and in forced colours.
+**Choosing a run.** The strip is a list of runs to choose from, "Runs of this test: select one to see its details", one tab stop: the arrow keys move between runs without choosing one, Home and End go to the ends. Each run has a short name, such as "12 November 2026 at 14:03 GMT+1, CI, failed, Timeout", plus one word when it is drawn apart, "excluded", "not compared", "no selection" or "other selection" (dates in the browser's locale, the month written out so screen readers speak it well); never a reason or a note, which are in its details. A click, a tap, Enter or Space chooses a run, focus staying on it. Nothing opens on hover; while no run is chosen, a muted line says "Select a run to see its details." The chosen run has a ring of its own, apart from the focus outline, in both themes and in forced colours, and it alone is announced as selected: once a run is chosen, the others carry no selected state, so a screen reader does not say "not selected" after each. While none is chosen, every run says "not selected", which is then true (without it, Chromium would announce the focused run as selected).
 
 **Reading its details.** They come right after the strip, as part of the page, pushing what follows down, so they read in the page's order like any text:
 

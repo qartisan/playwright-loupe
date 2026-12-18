@@ -30,7 +30,7 @@ import {
   whichRunsText,
   type ReportHistory,
 } from '../src/renderer/history.js';
-import { notComparableLabels, previousRunText, selectionText } from '../src/renderer/selection.js';
+import { notComparableLabels, notComparedText, previousRunText, selectionText } from '../src/renderer/selection.js';
 import { NOT_COMPARABLE_REASONS } from '../src/core/selection.js';
 import { PLAIN_SELECTION, makeSelection } from './helpers/history.js';
 import type { EmbeddedRun, Trimmed } from '../src/schema/history-v1.js';
@@ -167,7 +167,7 @@ describe('verdict history texts', () => {
     // Every reason named, the unknown options by name.
     const never = makeSelection({ unknownOptions: ['--new-option'], notComparable: ['last-failed', 'unknown-option', 'timed-out'] });
     expect(noDeltaText('current-not-comparable', none, 'full', N, never)).toBe(
-      'This run is never compared with earlier runs: --last-failed, option unknown to Loupe: --new-option, global timeout reached.',
+      'Not compared with earlier runs: this run reran only the tests that failed before (--last-failed), so its tests depend on the run before; this run used an option unknown to this Loupe (--new-option), so what it selected is unknown; this run stopped at the global timeout, so its results are incomplete.',
     );
     expect(noStatesText('first-run', N)).toBe('First run of this stream: nothing to compare yet.');
     expect(noStatesText('all-excluded', N)).toBe("Every earlier run of this stream is excluded (with LOUPE_EXCLUDE or in loupe.notes.json); history.include: 'all' counts them.");
@@ -451,6 +451,25 @@ describe('selection texts of the history', () => {
     ]);
     expect(notComparableLabels(['something-new'])).toEqual(['something-new']);
     expect(notComparableLabels(['unknown-option'])).toEqual(['option unknown to Loupe']);
+  });
+
+  it('says, for the verdict, what happened to a run never compared and why it prevents a comparison, for every reason', () => {
+    const one = (reason: string, options: string[] = []): string => notComparedText([reason], options);
+    expect(NOT_COMPARABLE_REASONS.map((reason) => one(reason))).toEqual([
+      'Not compared with earlier runs: LOUPE_RUN_SCOPE=partial was set, which asks never to compare this run.',
+      'Not compared with earlier runs: this run reran only the tests that failed before (--last-failed), so its tests depend on the run before.',
+      'Not compared with earlier runs: this run ran only the tests of changed files (--only-changed), so its tests depend on the working tree.',
+      'Not compared with earlier runs: a test.only or describe.only limited this run to the tests it marks, a choice of the moment.',
+      'Not compared with earlier runs: this run used an option unknown to this Loupe, so what it selected is unknown.',
+      'Not compared with earlier runs: this run was interrupted, so its results are incomplete.',
+      'Not compared with earlier runs: this run stopped at the global timeout, so its results are incomplete.',
+      'Not compared with earlier runs: this run stopped at the maximum number of failures (--max-failures), so its results are incomplete.',
+      'Not compared with earlier runs: Loupe could not read how this run chose its tests, so it cannot tell which runs chose the same ones.',
+    ]);
+    expect(one('unknown-option', ['--new-option', '--other'])).toBe(
+      'Not compared with earlier runs: this run used an option unknown to this Loupe (--new-option, --other), so what it selected is unknown.',
+    );
+    expect(one('something-new')).toBe('Not compared with earlier runs: something-new.');
   });
 
   it('what the dot under a run means, as history.include sets it', () => {

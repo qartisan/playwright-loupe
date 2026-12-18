@@ -17,7 +17,7 @@ import {
 } from '../shared/history.js';
 import { formatRunStart, type DateFormatOptions } from './datetime.js';
 import { plural } from './format.js';
-import { isPlainSelection, notComparableLabels } from './selection.js';
+import { isPlainSelection, notComparableLabels, notComparedText } from './selection.js';
 
 /**
  * The run history of the report, from the `loupe-history` block of the page:
@@ -218,7 +218,7 @@ export function noDeltaText(reason: NoDeltaReason, current: Exclusion, include: 
     case 'current-ide':
       return 'This run comes from the IDE (VS Code extension, UI or watch mode): it is not compared with earlier runs.';
     case 'current-not-comparable':
-      return `This run is never compared with earlier runs: ${notComparableLabels(selection.notComparable, selection.unknownOptions).join(', ')}.`;
+      return notComparedText(selection.notComparable, selection.unknownOptions);
     case 'no-earlier-run':
       return include === 'all'
         ? 'No earlier run in this stream to compare with.'

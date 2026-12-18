@@ -49,6 +49,30 @@ export function notComparableLabels(reasons: readonly string[], unknownOptions: 
   });
 }
 
+/**
+ * Why the current run is never compared, for the verdict: what happened, then why it prevents a comparison, one
+ * clause per reason (`Selection.notComparable`). `options` fills the unknown-option clause. Unknown reasons are
+ * given as is.
+ */
+const NOT_COMPARED_WHY: Record<string, (options: string) => string> = {
+  env: () => 'LOUPE_RUN_SCOPE=partial was set, which asks never to compare this run',
+  'last-failed': () => 'this run reran only the tests that failed before (--last-failed), so its tests depend on the run before',
+  'only-changed': () => 'this run ran only the tests of changed files (--only-changed), so its tests depend on the working tree',
+  only: () => 'a test.only or describe.only limited this run to the tests it marks, a choice of the moment',
+  'unknown-option': (options) => `this run used an option unknown to this Loupe${options}, so what it selected is unknown`,
+  interrupted: () => 'this run was interrupted, so its results are incomplete',
+  'timed-out': () => 'this run stopped at the global timeout, so its results are incomplete',
+  'max-failures': () => 'this run stopped at the maximum number of failures (--max-failures), so its results are incomplete',
+  unknown: () => 'Loupe could not read how this run chose its tests, so it cannot tell which runs chose the same ones',
+};
+
+/** "Not compared with earlier runs: this run was interrupted, so its results are incomplete." Reasons joined by "; ". */
+export function notComparedText(reasons: readonly string[], unknownOptions: readonly string[] = []): string {
+  const options = unknownOptions.length > 0 ? ` (${unknownOptions.join(', ')})` : '';
+  const why = reasons.map((reason) => NOT_COMPARED_WHY[reason]?.(options) ?? reason);
+  return `Not compared with earlier runs: ${why.join('; ')}.`;
+}
+
 /** A grep in words: its source, then its flags when they are not Playwright's for `--grep` (`gi`). */
 const pattern = (item: SelectionPattern, short: boolean): string => (short ? cut(item.source) : item.flags === 'gi' ? item.source : `/${item.source}/${item.flags}`);
 

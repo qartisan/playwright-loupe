@@ -185,6 +185,53 @@ describe('focus and title on view changes (file://)', { timeout: 30_000 }, () =>
     await page.close();
   });
 
+  /**
+   * The numpad Enter key gives `key: 'Enter'` (its `code` is `NumpadEnter`): every control Enter activates, natively
+   * or through a handler, must take it too. A handler that tested `event.code` would fail here. (The strip's options:
+   * renderer-history-browser.test.ts.)
+   */
+  describe('the numpad Enter key activates what Enter activates', () => {
+    it('the selection pill: Run details, focused', async () => {
+      const { page } = await open(`${urls.sample}#/`);
+      await page.locator('.scope-pill').focus();
+      await page.keyboard.press('NumpadEnter');
+      await expect.poll(() => page.evaluate<string>('document.activeElement.id')).toBe('w-run-details');
+      expect(new URL(page.url()).hash).toBe('#/run-details');
+      await page.close();
+    });
+
+    it('a view link: the view opens', async () => {
+      const { page } = await open(`${urls.sample}#/`);
+      await page.locator('.nav-link', { hasText: 'Suite health' }).focus();
+      await page.keyboard.press('NumpadEnter');
+      await expect.poll(() => page.title()).toBe(`Suite health · ${SUITE}`);
+      await page.close();
+    });
+
+    it('a tree group opens and closes, a tree test opens', async () => {
+      const { page } = await open(`${urls.sample}#/`);
+      const group = page.getByRole('treeitem', { level: 1 }).first();
+      await group.focus();
+      const before = await group.getAttribute('aria-expanded');
+      await page.keyboard.press('NumpadEnter');
+      await expect.poll(() => group.getAttribute('aria-expanded')).not.toBe(before);
+      await page.getByRole('button', { name: 'Expand all' }).click();
+      const test = page.locator('.tree-test').first();
+      await test.focus();
+      await page.keyboard.press('NumpadEnter');
+      await expect.poll(() => new URL(page.url()).hash).toMatch(/^#\/test\//);
+      await page.close();
+    });
+
+    it('a button: the shortcuts dialog opens', async () => {
+      const { page } = await open(`${urls.sample}#/`);
+      await page.getByRole('button', { name: /shortcuts/i }).first().focus();
+      await page.keyboard.press('NumpadEnter');
+      await expect.poll(() => page.locator('dialog[open]').count()).toBe(1);
+      await page.close();
+    });
+  });
+
   describe('view links: one tab stop, arrow keys', () => {
     const viewLink = (page: Page, name: string): Locator => page.locator('.nav-link', { hasText: name });
     /** The labels of the view links in the tab order (the Errors link also holds a run error badge). */
