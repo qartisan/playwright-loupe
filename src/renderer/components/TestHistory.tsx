@@ -206,6 +206,9 @@ function SelectedRun({ cell, date, include, notes, source, onClose }: { cell: St
  * focus staying on the option; the selected run again, or Close, closes them, focus back on its option. Names are
  * short (cellName); nothing opens on hover. A cell keeps its run id (`data-run-id`).
  *
+ * The chosen run's name ends with SHOWN, read on every visit, whatever the screen reader: Orca says "selected" only
+ * as the selection changes, not on arrowing back to the run, so aria-selected alone cannot carry it.
+ *
  * Escape closes the details too, from the strip or from inside them, including while a screen reader's browse
  * mode or caret browsing reads them: focus then rests on an ancestor (`main`) and only the selection's anchor is
  * in them, so the key is heard on the document. It acts when focus is in the strip or the details, or when the
@@ -213,6 +216,9 @@ function SelectedRun({ cell, date, include, notes, source, onClose }: { cell: St
  * or goes to the selected one. Never while the narrow drawer or a dialog is on top, never on a key already
  * handled (defaultPrevented), and never cancelled: the key goes on unchanged.
  */
+/** The end of the chosen run's name: its details are open, right after the strip. */
+const SHOWN = ', details shown below';
+
 function Strip({ cells, include, notes, source }: { cells: readonly StripCell[]; include: Include; notes: string | null; source: ExclusionSource }) {
   const last = cells.length - 1;
   const [active, setActive] = useState(last);
@@ -296,7 +302,8 @@ function Strip({ cells, include, notes, source }: { cells: readonly StripCell[];
                 tabIndex={index === active ? 0 : -1}
                 data-cell={index}
                 data-run-id={cell.run.id}
-                aria-label={cell.current ? `This run: ${name}` : name}
+                // Its name says it too, read on every visit: Orca reports a listbox's selection only when it changes.
+                aria-label={`${cell.current ? 'This run: ' : ''}${name}${index === selected ? SHOWN : ''}`}
                 onFocus={() => setActive(index)}
                 onClick={() => {
                   focusCell(index);

@@ -197,8 +197,9 @@ const MATRIX: State[] = [
   ['history: tests at 360px', 'history', '#/tests', { width: 360, reached: '.history-marker' }],
   ['history: test, strip', 'history', `#/test/${FAILING}`, { reached: '.strip-cell' }],
   ['history: test, state in the header, link focused', 'history', `#/test/${FAILING}`, { arrange: (page) => page.locator('.test-state-link').focus(), reached: '.test-state-link' }],
-  ['history: test, run selected, its details open', 'history', `#/test/${FAILING}`, { arrange: (page) => page.locator('.strip-cell').nth(5).click(), reached: '.run-selected' }],
-  ['history: test, current run selected', 'history', `#/test/${FAILING}`, { arrange: (page) => page.locator('.strip-cell').last().click(), reached: '.run-selected' }],
+  // Reached once the chosen run's name says its details are open.
+  ['history: test, run selected, its details open', 'history', `#/test/${FAILING}`, { arrange: (page) => page.locator('.strip-cell').nth(5).click(), reached: '.strip-cell:nth-child(6)[aria-selected="true"][aria-label$=", details shown below"]' }],
+  ['history: test, current run selected', 'history', `#/test/${FAILING}`, { arrange: (page) => page.locator('.strip-cell').last().click(), reached: '.strip-current[aria-selected="true"][aria-label^="This run: "][aria-label$=", details shown below"]' }],
   ['history: test, other streams closed', 'historyStreams', `#/test/${FAILING}`, { reached: 'details.history-more:not([open])' }],
   ['history: test, other streams open', 'historyStreams', `#/test/${FAILING}`, { arrange: click('details.history-more > summary'), reached: 'details.history-more[open]' }],
   ['history: test, no retries, disclosure open', 'historyNoRetries', `#/test/${FAILING}`, { arrange: click('details.history-more > summary'), reached: 'details.history-more[open]' }],

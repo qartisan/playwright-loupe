@@ -661,6 +661,8 @@ describe('history on the Overview and in the filters (file://)', { timeout: 60_0
     const ESCAPED = /[()[\]]/g;
     /** Whether a name holds any of these texts: reasons and notes never are in one. */
     const names = (page: Page) => cells(page).evaluateAll((elements) => elements.map((element) => element.getAttribute('aria-label') ?? ''));
+    /** The end of the chosen run's name, and of no other. */
+    const SHOWN = ', details shown below';
 
     it('a listbox of options with short names, nothing else in it; one option selected at most, none at first', async () => {
       const page = await open('normal', testHash(failing));
@@ -670,6 +672,7 @@ describe('history on the Overview and in the filters (file://)', { timeout: 60_0
       expect(new Set(children)).toEqual(new Set(['option']));
       expect(await page.getByRole('option').count()).toBe(await cells(page).count());
       expect(await page.locator('[role="option"][aria-selected="true"]').count()).toBe(0);
+      expect((await names(page)).filter((name) => name.endsWith(SHOWN))).toEqual([]);
       expect(await page.locator('.strip-cell[aria-describedby]').count()).toBe(0);
       await expectLocator(region(page)).toHaveCount(0);
       // The last option is the current run, its name saying so.
@@ -791,7 +794,8 @@ describe('history on the Overview and in the filters (file://)', { timeout: 60_0
         "Excluded run (staging database restored during the run, at launch; Seed data missing after the restore, from loupe.notes.json): not used in this test's history",
       );
       await expectLocator(region(page).locator('.run-selected-note')).toHaveText('Note: Restore took the whole afternoon');
-      expect(await cells(page).nth(9).getAttribute('aria-label')).toMatch(/, excluded$/);
+      // Chosen: "excluded", then the state of its details.
+      expect(await cells(page).nth(9).getAttribute('aria-label')).toMatch(/, excluded, details shown below$/);
       await page.close();
     });
 
@@ -846,22 +850,35 @@ describe('history on the Overview and in the filters (file://)', { timeout: 60_0
     it.each(['Enter', 'NumpadEnter', ' '] as const)('%j selects the focused run and opens its details; focus stays on its option; again closes them', async (key) => {
       const page = await open('normal', testHash(failing));
       await cells(page).nth(4).focus();
+      const name = (await cells(page).nth(4).getAttribute('aria-label')) ?? '';
       await page.keyboard.press(key);
       await expectLocator(region(page)).toHaveAttribute('data-run-id', (await cells(page).nth(4).getAttribute('data-run-id')) ?? '');
       await expectLocator(cells(page).nth(4)).toHaveAttribute('aria-selected', 'true');
       // A run chosen: it alone carries aria-selected, so no other is read "not selected".
       expect(await page.locator('[role="option"][aria-selected]').count()).toBe(1);
       expect(await focusedCell(page)).toBe('4');
-      // Another run: moving to it changes nothing, choosing it shows it.
+      // Its name says its details are open, and no other name: read on every visit, as Orca reads aria-selected only
+      // when it changes.
+      await expectLocator(cells(page).nth(4)).toHaveAccessibleName(`${name}${SHOWN}`);
+      expect((await names(page)).filter((name) => name.endsWith(SHOWN))).toHaveLength(1);
+      // Another run: moving to it changes nothing, choosing it shows it. Away and back: the name still says it.
       await page.keyboard.press('ArrowRight');
       await expectLocator(region(page)).toHaveAttribute('data-run-id', (await cells(page).nth(4).getAttribute('data-run-id')) ?? '');
+      expect((await cells(page).nth(5).getAttribute('aria-label')) ?? '').not.toContain(SHOWN);
+      await page.keyboard.press('ArrowLeft');
+      expect(await focusedCell(page)).toBe('4');
+      await expectLocator(cells(page).nth(4)).toHaveAccessibleName(new RegExp(`${SHOWN}$`));
+      await page.keyboard.press('ArrowRight');
       await page.keyboard.press(key);
+      await expectLocator(cells(page).nth(5)).toHaveAccessibleName(new RegExp(`${SHOWN}$`));
+      expect((await cells(page).nth(4).getAttribute('aria-label')) ?? '').not.toContain(SHOWN);
       await expectLocator(region(page)).toHaveAttribute('data-run-id', (await cells(page).nth(5).getAttribute('data-run-id')) ?? '');
       await page.keyboard.press(key);
       await expectLocator(region(page)).toHaveCount(0);
-      // None chosen: "false" on every run, or Chromium would take the focused run as selected.
+      // None chosen: "false" on every run, or Chromium would take the focused run as selected; no name says it.
       expect(await page.locator('[role="option"][aria-selected="true"]').count()).toBe(0);
       expect(await page.locator('[role="option"]:not([aria-selected="false"])').count()).toBe(0);
+      expect((await names(page)).filter((name) => name.endsWith(SHOWN))).toEqual([]);
       expect(await focusedCell(page)).toBe('5');
       await page.close();
     });
@@ -1704,7 +1721,7 @@ describe('history on the Overview and in the filters (file://)', { timeout: 60_0
       await expectLocator(details).toContainText(LEFT_OUT);
       expect(await details.locator('.run-selected-extract').count()).toBe(0);
       // Its option's name is a failed run's, as before.
-      expect(await page.locator('.strip-cell').nth(column).getAttribute('aria-label')).toMatch(/, (failed|flaky \(passed on retry\))(, timed out)?$/);
+      expect(await page.locator('.strip-cell').nth(column).getAttribute('aria-label')).toMatch(/, (failed|flaky \(passed on retry\))(, timed out)?, details shown below$/);
       // A run that kept its errors, beyond the extracts kept: the extracts line, with the number kept.
       const keptTest = failingIn(kept);
       await page.goto(`${urls.trimmed}#/test/${trimmed.report.tests[keptTest]?.id}`);
