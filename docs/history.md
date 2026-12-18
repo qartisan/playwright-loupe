@@ -33,7 +33,7 @@ loupe-history/
 Each file holds:
 
 - the versions: `historyVersion` (the format of the file), `signatureVersion` (the [error signature](schema/v2.md#error-signature) algorithm), the Loupe and Playwright versions;
-- the run: its id, start time, duration and status, [origin](#origins), environment and stream, [scope](schema/v2.md#run-scope) and its reasons, whether it was [excluded at launch](#excluding-a-run-at-launch) and why, whether `merge-reports` wrote it, the CI provider, the git commit and branch, the counts, the projects and their retries, the errors outside tests, and the `run.id` of the report written by the same run;
+- the run: its id, start time, duration and status, [origin](#origins), environment and stream, [scope](schema/v2.md#run-scope) and its reasons, its [test selection](#comparable-runs) (what chose its tests, its id, the npm script that started it, and why it is never compared, if so), whether it was [excluded at launch](#excluding-a-run-at-launch) and why, whether `merge-reports` wrote it, the CI provider, the git commit and branch, the counts, the projects and their retries, the errors outside tests, and the `run.id` of the report written by the same run;
 - per test: its id, project, file and title, final status, duration, the status of each attempt, and for each failed attempt (the failed attempts of a flaky test included): its error signatures, and the category, location and an **extract** of its first error: the first lines of the message, about 300 characters, as they appear in the report.
 
 Screenshots, videos, traces, stacks, steps and full messages stay in the report; the history keeps none of them. The format is described field by field in [`schema/history-v1.md`](schema/history-v1.md).
@@ -76,6 +76,79 @@ Runs are compared within a **stream**: by default, runs of the same environment 
 - `history.stream.key` chooses what makes a stream: a non-empty list of `environment`, `origin` and `branch`. `['environment', 'origin', 'branch']` keeps each branch apart. A run whose branch is unknown has a `null` branch, a stream of its own.
 - The order of the key does not matter, but **adding or removing a part starts new streams**: the runs recorded with the old key are no longer compared with new ones, and they leave with `maxAgeDays` ([Retention](#retention)).
 
+## Comparable runs
+
+A suite's regular run is often a part of it, not the whole suite: an npm script with `--project app --project webhooks`, another with `--grep @regression`, one per application under test. Loupe compares such runs with each other, and never with a run that chose other tests.
+
+- **At run level** (the verdict's change since the previous run), two runs are compared only when they are in the same [stream](#streams) **and** have the same **test selection**. A plain `playwright test` has the empty selection: it is compared with the previous plain run, the "full run".
+- **At test level** (a test's state, counters and strip), the selection changes nothing: every result of the stream counts, whatever chose it, unless the run is excluded. A run of another selection has a dot under its cell ([In a test's detail](#in-a-tests-detail)).
+
+There is nothing to declare: Loupe reads the selection of each run itself.
+
+**What the selection holds.** What chose the tests of the run, read from the `playwright test` command line and the config: the projects requested with `--project` (without the dependencies they bring in), `--grep` and `--grep-invert` with the config's top-level `grep` and `grepInvert`, the file filters, `--test-list` and `--test-list-invert`, `--browser`, `--no-deps`, a `repeatEach` above 1, the shard of a run written by one shard, and the config file's name. A project's own `grep` is not in it: it defines the project, like `testMatch`. The selection is normalised, then given an id: **the same command gives the same id on every machine and OS, whatever the order of its options**, with file filters relative to the config folder and written with `/`. Field by field, with its limits: [Selection](schema/v2.md#selection).
+
+**In the report.** The header shows the selection in a pill, "Selection: regression · app, webhooks · grep @regression", the npm script first; it opens the Run details card, whose "Test selection" group gives it whole, with "Compared: with earlier runs of the same selection" or why it never is. A plain run has no pill. The verdict compares with "the previous run with the same selection" ("the previous full run" for a plain run), and a test's strip marks the runs of other selections ([In the report](#in-the-report)).
+
+With `history.include: 'all'`, the verdict compares with the newest earlier run of the stream, whatever its selection.
+
+### npm scripts
+
+The npm, pnpm or yarn script that started a run (`npm_lifecycle_event`) is shown as a label: first in the header pill, in Run details, and in the details of each run of a test's strip. It is never part of the id: a script renamed keeps being compared with its earlier runs, and two scripts running the same command are compared with each other. Write the scripts this way:
+
+```json
+{
+  "scripts": {
+    "test:regression": "playwright test --project app --project webhooks --grep \"@regression\"",
+    "test:smoke": "playwright test --grep \"@smoke\""
+  }
+}
+```
+
+- **`playwright test`, without `npx`.** npm puts `node_modules/.bin` on the path of a script, so `npx` is not needed. `npx` and `npm exec` set `npm_lifecycle_event` to `npx`, even inside a script: the run then has no label. Its selection and id are the same either way.
+- **Double quotes**, written `\"` inside `package.json`. They work in every shell. npm runs scripts with `cmd.exe` on Windows, where single quotes are not quotes: `--grep '@smoke'` reaches Playwright with its quotes, a pattern that matches titles holding `'@smoke'`, so the same script selects other tests, with another id, on Windows than on Linux or macOS.
+
+A command typed by hand works as well: the same options, written the same way, give the same id in any order.
+
+### Runs never compared
+
+Some runs are never compared at run level, whatever their selection, because what they ran depends on the moment, or because they did not run to their end. Their results still count in each test's history.
+
+| Run | The report says |
+| --- | --- |
+| `LOUPE_RUN_SCOPE=partial` | LOUPE_RUN_SCOPE=partial |
+| `--last-failed`: which tests run depends on the run before | --last-failed |
+| `--only-changed`: which tests run depends on the working tree | --only-changed |
+| A `test.only` or `describe.only` in effect | test.only |
+| An option of `playwright test` this Loupe does not know (a newer Playwright): what it selects is unknown | option unknown to Loupe: `--option` |
+| Interrupted (Ctrl+C) | interrupted |
+| Stopped by the global timeout (`globalTimeout`) | global timeout reached |
+| Stopped by `maxFailures` before every test ran | stopped by --max-failures |
+| No `playwright test` command line to read (a programmatic launch, a wrapper) | selection not readable |
+
+The verdict of such a run says "This run is never compared with earlier runs: interrupted.", and such a run in a strip "Run never compared (--last-failed): used in this test's history, not in run comparisons". An option Loupe does not know, and a selection it cannot read, also give one `Loupe: …` line on stderr; the line names the options, never their values. An IDE run (the VS Code extension, UI mode, watch mode) gets no such line: it is never compared anyway ([Origins](#origins)). A run whose setup project failed stays comparable: it ran to its end.
+
+**`LOUPE_RUN_SCOPE`.** `full` gives a run the selection of a plain `playwright test` of the same config, so it is compared with plain runs: what its command line selected is left out. It is still never compared when it was interrupted, timed out or stopped by `maxFailures`. `partial` makes it never compared. See [Selection](schema/v2.md#selection).
+
+### Merged runs
+
+`merge-reports` sees no command line: the blobs carry neither the shards' `--grep` nor their file filters, only their projects. A merged run's selection is the projects of its blobs, marked as merged, and it is compared only with merged runs of the same projects.
+
+**A limit to know**: two merge jobs over the same projects, whose shards ran different greps (a smoke job and a regression job), have the same selection and are compared with each other. The way out is a stream for each. The stream key (`history.stream.key`) is made of the environment, the origin and the branch, so give each such merge job its own environment with `LOUPE_ENV`:
+
+```yaml
+- run: npx playwright merge-reports --config merge.config.ts ./all-blob-reports
+  env:
+    LOUPE_ENV: staging-regression
+```
+
+### Runs recorded without a selection
+
+Run files written by a Loupe that did not record selections yet have none. They are never compared at run level, and still count in each test's history. In the strip they say "Run recorded without its test selection, by an earlier Loupe", their name ends with "no selection", and their details say "Test selection: not recorded". There is no migration, since Loupe never rewrites a run file: they leave with the [retention](#retention), after 90 days by default.
+
+### A selection id is kept as written
+
+The id is computed on the selection once masked ([Privacy](#privacy)), and a run file keeps the id it was written with. When you add to `redact.env` a value that appears in a selection (in a grep pattern or a file filter), the runs that follow mask it, and their selection gets another id: they are no longer compared with the earlier runs of that selection, and a new series starts. Loupe does not compute the earlier ids again from their masked text, since two selections that differed only by that value would then look alike: a run never compared is the safe direction, a false comparison is not. The text of the earlier selections is masked again when a report reads it, like the rest of the history; only their id stays as written.
+
 ## Retention
 
 Each recorded run then removes old run files. The first limit reached wins:
@@ -112,7 +185,7 @@ On Windows, a file another process holds open (an antivirus scanning it, the sea
     LOUPE_ENV: staging
 ```
 
-Partial runs (`--grep`, `--project`, `--last-failed`, …) are recorded, flagged with their scope.
+Runs of part of the suite (`--grep`, `--project`, `--last-failed`, …) are recorded like the others, with their [test selection](#comparable-runs).
 
 ## In the report
 
@@ -122,18 +195,18 @@ Everything below comes from the block `index.html` embeds ([What the report embe
 
 There are two levels, and they do not use the same runs.
 
-- **Run comparisons**, the change since the previous run in the verdict, use the runs that count in [run-level statistics](#what-counts-in-statistics): full, not excluded, outside the IDE. With `history.include: 'all'`, every run.
-- **A test's history**, its state, counters and strip, uses **every run where the test ran** (passed, failed or flaky; not skipped, not absent from the run), **except excluded runs**. Partial and IDE runs count, and are flagged in the strip. With `history.include: 'all'`, excluded runs count too.
+- **Run comparisons**, the change since the previous run in the verdict, use the runs that count in [run-level statistics](#what-counts-in-statistics): runs with the current run's [test selection](#comparable-runs), not [never compared](#runs-never-compared), not excluded, outside the IDE. With `history.include: 'all'`, every run.
+- **A test's history**, its state, counters and strip, uses **every run where the test ran** (passed, failed or flaky; not skipped, not absent from the run), **except excluded runs**. Runs of other selections, runs never compared and IDE runs count, and are flagged in the strip. With `history.include: 'all'`, excluded runs count too.
 
 The current run joins a test's counters unless it is excluded. Its state is computed in every case, since a state compares the current result with the past.
 
-The report says this in a "What the history states mean" disclosure, on the Overview and in the Tests view, and each run drawn apart in the strip says how it is used: "Partial run (grep): used in this test's history, not in run comparisons", "Run from the IDE: used in this test's history, not in run comparisons", "Excluded run (staging restored): not used in this test's history".
+The report says this in a "What the history states mean" disclosure, on the Overview and in the Tests view, and each run drawn apart in the strip says how it is used: "Run with a test selection other than this run's: used in this test's history, not in run comparisons", "Run never compared (--last-failed): …", "Run recorded without its test selection, by an earlier Loupe: …", "Run from the IDE: …", "Excluded run (staging restored): not used in this test's history".
 
 ### On the Overview
 
 The verdict gains a History zone, titled with the stream:
 
-- **The change since the previous run** that counts at run level: "Since the previous full run (12 Nov, 14:03): pass rate +3 pts · 2 fewer failed tests" (the pass rate is the one of the [report](schema/v2.md#stats): passed / (total − skipped)). There is no delta when the current run does not count at run level, or when no earlier run does, and one line says why: "This run is partial: it is not compared with earlier runs", "This run comes from the IDE …", "This run is excluded (reason) …", "No earlier full run in this stream to compare with".
+- **The change since the previous run** that counts at run level: "Since the previous run with the same selection (12 Nov, 14:03): pass rate +3 pts · 2 fewer failed tests" (the pass rate is the one of the [report](schema/v2.md#stats): passed / (total − skipped)). A plain run says "Since the previous full run", and with `history.include: 'all'`, "Since the previous run". There is no delta when the current run does not count at run level, or when no earlier run does, and one line says why: "This run is never compared with earlier runs: --last-failed.", "This run comes from the IDE …", "This run is excluded (reason) …", "No earlier run with this selection in this stream to compare with." ("No earlier full run …" for a plain run).
 - **The number of tests in each state** below, each linking to the Tests view filtered on it (`#/tests?history=new-failure`). A count of 0 stays plain text.
 - **Notes**, set apart from the rest, when the past is not complete or the report left something out (see [Run-level notes](#run-level-notes)).
 
@@ -177,15 +250,15 @@ A History section, after the test's header and before its attempts, keeps to a f
 
 A failing test's state also shows in its header, right after its status, as the Tests view's marker shows it: a neutral chip with its icon and name, a link to the History section, which moves focus to its heading. Like the marker, it never shows Fixed, and nothing shows when no state is shown. States have no colour of their own (sage is passed, red is failures, the other hues are categories): the state stands out by its place, and in the History section by its size and weight.
 
-**The strip** shows each result by its colour and its shape: a tick for passed, a cross for failed, curved arrows for flaky (passed on retry), a dash for skipped, an empty dotted circle for no result (the test was not in that run). A run whose results the test's history does not use (an excluded run) is drawn hollow, with a dashed outline; a partial or IDE run, which it uses, has a dot under its cell.
+**The strip** shows each result by its colour and its shape: a tick for passed, a cross for failed, curved arrows for flaky (passed on retry), a dash for skipped, an empty dotted circle for no result (the test was not in that run). A run whose results the test's history does not use (an excluded run) is drawn hollow, with a dashed outline. A run it uses but run comparisons leave out (another test selection or none recorded, a run never compared, an IDE run) has a dot under its cell, and whenever a dot is shown, a line under the strip says what it means: "A dot under a run marks a run that run comparisons leave out: another test selection (or none recorded), a run never compared, or a run from the IDE."
 
-**Choosing a run.** The strip is a list of runs to choose from, "Runs of this test: select one to see its details", one tab stop: the arrow keys move between runs without choosing one, Home and End go to the ends. Each run has a short name, such as "12 November 2026 at 14:03 GMT+1, CI, failed, Timeout", plus "excluded" or "partial" when it is (dates in the browser's locale, the month written out so screen readers speak it well); never a reason or a note, which are in its details. A click, a tap, Enter or Space chooses a run, focus staying on it. Nothing opens on hover; while no run is chosen, a muted line says "Select a run to see its details." The chosen run has a ring of its own, apart from the focus outline, in both themes and in forced colours.
+**Choosing a run.** The strip is a list of runs to choose from, "Runs of this test: select one to see its details", one tab stop: the arrow keys move between runs without choosing one, Home and End go to the ends. Each run has a short name, such as "12 November 2026 at 14:03 GMT+1, CI, failed, Timeout", plus one word when it is drawn apart, "excluded", "not compared", "no selection" or "other selection" (dates in the browser's locale, the month written out so screen readers speak it well); never a reason or a note, which are in its details. A click, a tap, Enter or Space chooses a run, focus staying on it. Nothing opens on hover; while no run is chosen, a muted line says "Select a run to see its details." The chosen run has a ring of its own, apart from the focus outline, in both themes and in forced colours.
 
 **Reading its details.** They come right after the strip, as part of the page, pushing what follows down, so they read in the page's order like any text:
 
 - a heading, "Selected run, {date}", with "(this run)" for the current run;
 - its actions, right after the heading: "Copy exclusion for this run" ([below](#copying-an-exclusion-from-the-report)), then Close, last;
-- the facts: the date, the result and attempts, the origin, the branch and commit when known, the run's duration (a test's own duration in a past run is not kept), the category;
+- the facts: the date, the result and attempts, the origin, the test selection ("Test selection: npm script regression · app, webhooks · grep @regression", "full run", or "not recorded"), the branch and commit when known, the run's duration (a test's own duration in a past run is not kept), the category;
 - how the run is used, with its reasons and their sources: "Excluded run (staging restored, from loupe.notes.json): not used in this test's history";
 - its note, "Note: …", as plain text;
 - for a failure, the extract of its first error, shown whole, with no inner scroll: its first lines, about 300 characters. An extract shorter than its message ends with an ellipsis on a line of its own and the line "Only the start of the error is kept." (not for a run recorded before Loupe flagged cut extracts). Without an extract, one line says why: another signature version, an error beyond the extracts the report keeps, or a run whose errors the report left out to stay small ([Size](#size)). For the current run, the line says its errors are in the attempts below.
@@ -285,9 +358,10 @@ An entry whose run is not in the window is ignored without a word: runs of other
 
 ## What counts in statistics
 
-Every recorded run is a data point for its tests. At the level of runs (pass rate of the stream, run trends), three kinds of runs are left out by default, and flagged:
+Every recorded run is a data point for its tests. At the level of runs (pass rate of the stream, run trends), these runs are left out by default, and flagged:
 
-- partial runs (`scope: 'partial'`);
+- runs of another [test selection](#comparable-runs) than the current run's, and runs [recorded without one](#runs-recorded-without-a-selection);
+- runs [never compared](#runs-never-compared) (`--last-failed`, interrupted, …);
 - excluded runs, at launch or in the [notes file](#notes-and-exclusions);
 - `ide` runs.
 
@@ -298,7 +372,7 @@ Every recorded run is a data point for its tests. At the level of runs (pass rat
 `index.html` embeds data derived from the history, never the run files themselves, in its own block, separate from `report.json` (which does not change):
 
 - for each test of the report, its **last 20 results in the current stream**: the status, the outcome of each attempt, and which error each failure had (an index that tells identical errors apart, not the signature itself);
-- the metadata of those 20 runs (date, status, duration, origin, scope and its reasons, exclusion, commit, branch, counts, retries of each project), and what the [notes file](#notes-and-exclusions) says about each: its exclusion reason and its note;
+- the metadata of those 20 runs (date, status, duration, origin, scope and its reasons, test selection, npm script and why the run is never compared, exclusion, commit, branch, counts, retries of each project; each distinct selection once), and what the [notes file](#notes-and-exclusions) says about each: its exclusion reason and its note;
 - the origin, exclusion reason and [run id](#run-id) of the current run (no id when the run is not recorded), how many run files of the window could not be used (written by a newer Loupe, corrupt), and whether the notes file was read, and where it is, relative to the Playwright config's folder;
 - the **latest result of each test in every other stream**: the status in the newest run of that stream;
 - the category of each distinct error of the window, and the extract of the 300 most recently seen.
@@ -338,7 +412,9 @@ If even the newest run alone is over the budget, the report embeds no history an
 
 The guarantee of the report extends to the history: **your home directory and the values of `redact.env` never appear in clear in the run files Loupe writes**, as in `report.json` and `index.html` ([Security](../README.md#security)). The run file is built from the report after it is redacted and its paths rewritten: an extract is a prefix of a message that is already masked.
 
-**The redaction is replayed on read.** Before a report embeds anything read from the history, the extracts and exclusion reasons go through the current redaction again (the notes file is read whole on every run, and masked the same way), `redact.env` values and home directory included. A value you add to `redact.env` after a run was recorded is masked in the next report: wherever it is whole in an extract or a reason, and, when it runs across the cut of an extract (300 characters) or of a reason (200), the start of it that the cut kept. At the end of a cut text, any end that is the start of a `redact.env` value, even a single character, becomes `[redacted]`: no character of the value stays. The cost is an occasional `[redacted]` at the end of a cut extract whose last characters happen to start a value. The home directory needs no such rule: it was masked on the machine that recorded the run, before the cut.
+**The test selection is masked before its id is computed.** Grep patterns, file filters, project names, test lists and the npm script label go through the same redaction as the report (home folders become `~`, `redact.env` values and secret URL parameters `[redacted]`), so the id holds no secret, and two machines with different home folders give the same id ([A selection id is kept as written](#a-selection-id-is-kept-as-written)).
+
+**The redaction is replayed on read.** Before a report embeds anything read from the history, the extracts, exclusion reasons and selections go through the current redaction again (the notes file is read whole on every run, and masked the same way), `redact.env` values and home directory included. A value you add to `redact.env` after a run was recorded is masked in the next report: wherever it is whole in an extract or a reason, and, when it runs across the cut of an extract (300 characters) or of a reason (200), the start of it that the cut kept. At the end of a cut text, any end that is the start of a `redact.env` value, even a single character, becomes `[redacted]`: no character of the value stays. The cost is an occasional `[redacted]` at the end of a cut extract whose last characters happen to start a value. The home directory needs no such rule: it was masked on the machine that recorded the run, before the cut.
 
 **The run files keep what they were written with.** Files written before you added a variable to `redact.env` still hold its value in clear in `loupe-history/`: Loupe never rewrites a recorded run. The report is safe, the folder is not. **When in doubt, delete the history folder**: a later run starts a new one, and nothing else depends on it.
 

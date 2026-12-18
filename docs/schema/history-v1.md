@@ -69,6 +69,7 @@ node -e "const f=require('fs'),z=require('zlib');console.log(JSON.stringify(JSON
 | `stream` | `object` | The parts of the configured stream key, in the configured order: `environment` and `origin` as above, `branch` a string or `null` when not known. |
 | `scope` | `'full' \| 'partial'` | As the report's `run.scope`. |
 | `scopeReasons` | `string[]` | As the report's `run.scopeReasons`. |
+| `selection` | `Selection`, optional | The report's [`run.selection`](v2.md#selection), whole and as masked there: what chose the tests of the run, its id, the npm script label (`script`) and why the run is never compared (`notComparable`). Two runs of a stream are compared at run level only when their selection ids are equal ([Comparable runs](../history.md#comparable-runs)). The id is kept as written: a reader never computes it again, even when the current redaction masks more of the text ([why](../history.md#a-selection-id-is-kept-as-written)). Absent from files written before it existed (an optional key, so `historyVersion` stays 1): such a run is never compared at run level, and still counts at test level. |
 | `merged` | `boolean` | Written by `merge-reports`. |
 | `excluded` | `{ reason: string, cut?: true } \| null` | Set at launch with `LOUPE_EXCLUDE`; the reason is trimmed, masked like the report, then cut to 200 characters, ending with `…` when cut. `cut` is written, `true`, only when it was cut. |
 | `ciProvider` | `string \| null` | As the report's `run.environment.ciProvider`. |
@@ -146,7 +147,7 @@ Statuses are one character per test and run, aligned with the report's `tests`, 
 | Field | Type | Notes |
 | --- | --- | --- |
 | `v` | `1` | Version of the block. |
-| `include` | `'full' \| 'all'` | `history.include`: whether partial, excluded and `ide` runs count in run-level statistics. |
+| `include` | `'full' \| 'all'` | `history.include`: whether runs of another selection or without one, runs never compared, excluded and `ide` runs count in run-level statistics. |
 | `signatureVersion` | `number` | The current run's. |
 | `stream` | `object` | The current run's stream, as `HistoryRun.stream`. |
 | `current` | `{ origin, excluded, id, notesExcluded?, note? }` | What the report does not say about the current run: its [origin](../history.md#origins) (`stream` holds it only when the key has `origin`), its exclusion reason given at launch, masked as in the run file, `null` when there is none, and its run id, the `run.id` of the run file the same run writes, `null` when the run is not recorded (a shard writing a blob, a run where no test ran). `notesExcluded` and `note` as in `EmbeddedRun`: only a deterministic id (a merge job or a CI job run again) can already be in the notes file. Its scope is the report's `run.scope`. |
@@ -154,6 +155,7 @@ Statuses are one character per test and run, aligned with the report's `tests`, 
 | `notesPath` | `string \| null` | Where the notes file is, so the report can say where an exclusion goes: relative to the Playwright config's folder, with `/` separators on every platform, masked like the report. Never absolute: the bare file name when there is no relative form (another drive on Windows), when the segments the relative path reveals (those after the common ancestor of the folder and the file) enter a home directory from above it (`../../../bob/x` from `/home/me/repo/e2e`), or when they hold a `redact.env` value. A repository under the home keeps its relative paths (`../loupe.notes.json`): they name no home. `null` with `history.notes: false`. |
 | `skipped` | `number` | Run files of the window that could not be used: written by a newer Loupe, corrupt, or unreadable. The window is that much shorter. A file removed by another run's retention since the listing is not counted. |
 | `runs` | `EmbeddedRun[]` | The window: the newest runs of the current stream, at most 20, **oldest first**. Run `k` is column `k` of `cells`. A merge job re-run does not find its own earlier file in it. |
+| `selections` | `EmbeddedSelection[]` | The distinct selections of the runs of the window (those the [byte budget](#byte-budget) keeps), each once, in the order of their first run. An `EmbeddedSelection` is a run file's `selection` without `script` and `notComparable`, which are per run (`EmbeddedRun.script`, `nc`); its texts are masked again with the current redaction, its `id` is not computed again. Two runs share an entry only when every field is equal. The current run's selection is the report's `run.selection`. |
 | `cells` | `string` | `cells[test * runs.length + run]`: the outcome code (`P`, `F`, `K`, `S`) of report test `test` in run `run`, or `-` when that run has no result for it. |
 | `failures` | `number[][]` | For each test with an `F` or `K` cell: `[test, sig, sig, …]`, one index into `signatures` per `F` or `K` cell, in run order. The signature of a cell is the first error of its first failed attempt; `-1` when there is none to compare (no error, or a run of another signature version). |
 | `failureAttempts` | `string` | The attempts (as `HistoryTest.a`) of every `F` or `K` cell, in the order of `failures`, separated by spaces: `FF FP TF`. |
@@ -173,6 +175,9 @@ Statuses are one character per test and run, aligned with the report's `tests`, 
 | `commit`, `branch` | `string \| null` | From `HistoryRun.git`. |
 | `projects` | `[name, retries][]` | The retries of each project of the run, from `HistoryRun.projects`: whether a pass on retry was possible in that run. |
 | `sameSignatures` | `boolean` | False when the run has another `signatureVersion`: its statuses compare, its signatures do not. |
+| `sel` | `number \| null` | Index of the run's selection in `selections`; `null` for a run file written without one, never compared at run level. The run is compared with the current run when that selection's `id` equals the current `run.selection.id`, and it has no `nc`, is not excluded and is not an `ide` run (or with `include: 'all'`). |
+| `script` | `string`, optional | The npm script label of the run (`Selection.script`), masked again like the selection; omitted when it has none. |
+| `nc` | `string[]`, optional | Why the run is never compared at run level (`Selection.notComparable`: `last-failed`, `interrupted`, …); omitted when it can be. |
 
 ### EmbeddedOtherRun
 

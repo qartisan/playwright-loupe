@@ -80,7 +80,7 @@ Merging is done key by key for nested objects (`categories`, `dimensions`, `scre
 | `history.stream.key` | `('environment' \| 'origin' \| 'branch')[]` | `['environment', 'origin']` | What makes a stream: runs are compared, and `maxRuns` counted, within one. |
 | `history.retention.maxRuns` | positive integer | `200` | Runs kept per stream. |
 | `history.retention.maxAgeDays` | positive integer | `90` | Age in days after which a run is removed, in every stream. |
-| `history.include` | `'full' \| 'all'` | `'full'` | `full`: partial, excluded and IDE runs are left out of run-level statistics. `all`: they count. |
+| `history.include` | `'full' \| 'all'` | `'full'` | `full`: runs of another test selection, runs never compared, excluded and IDE runs are left out of run-level statistics. `all`: they count. |
 | `history.notes` | `string \| false` | `'loupe.notes.json'` | The [notes file](history.md#notes-and-exclusions), relative to the Playwright config file's directory. `false` ignores it. No environment variable. |
 | `configFile` | `string` | none | **Inline options only.** Config file to load instead of the default lookup, relative to the Playwright config file's directory. |
 
@@ -254,7 +254,7 @@ history: false,
 - `history: false` is the same as `history: { enabled: false }`, and `true` as `{ enabled: true }`, in every layer. A higher layer can turn history back on and keep the options of a lower one: `LOUPE_HISTORY=on` with `history: { enabled: false, dir: '.history' }` in the config file records into `.history`.
 - `stream.key` is a non-empty list, each part at most once. Its order does not matter; adding or removing a part starts new streams ([Streams](history.md#streams)). Arrays replace, as for the other options.
 - `retention.maxRuns` applies to the run's own stream, `retention.maxAgeDays` to every stream ([Retention](history.md#retention)).
-- `include: 'all'` counts partial, excluded and `ide` runs in run comparisons, and excluded runs in each test's history ([Which runs are used](history.md#which-runs-are-used)). It changes nothing in what is recorded.
+- `include: 'all'` counts runs of other [test selections](history.md#comparable-runs), runs never compared, excluded and `ide` runs in run comparisons (the verdict compares with the newest earlier run, whatever its selection), and excluded runs in each test's history ([Which runs are used](history.md#which-runs-are-used)). It changes nothing in what is recorded.
 - `notes` is the file that excludes runs, or attaches notes to them, after the fact ([Notes and exclusions](history.md#notes-and-exclusions)): a non-empty path relative to the Playwright config file's directory, or `false` to ignore it. It is independent of `dir` and `LOUPE_HISTORY_DIR`, since the history may live in a CI cache while the notes file is committed. Several Playwright configs each read their own by default, or share one through this option. Under `merge-reports`, it is the merge config's. The report names the file as this option sets it.
 
 **The history folder and `outputFolder` must not overlap** (neither inside the other): the report folder is published and replaced, the history must survive it.
