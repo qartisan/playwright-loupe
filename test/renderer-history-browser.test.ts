@@ -854,10 +854,11 @@ describe('history on the Overview and in the filters (file://)', { timeout: 60_0
       await page.keyboard.press(key);
       await expectLocator(region(page)).toHaveAttribute('data-run-id', (await cells(page).nth(4).getAttribute('data-run-id')) ?? '');
       await expectLocator(cells(page).nth(4)).toHaveAttribute('aria-selected', 'true');
-      // A run chosen: it alone carries aria-selected, so no other is read "not selected".
-      expect(await page.locator('[role="option"][aria-selected]').count()).toBe(1);
+      // The standard single-select state: "true" on the chosen run, "false" on every other.
+      expect(await page.locator('[role="option"][aria-selected="true"]').count()).toBe(1);
+      expect(await page.locator('[role="option"][aria-selected="false"]').count()).toBe((await cells(page).count()) - 1);
       expect(await focusedCell(page)).toBe('4');
-      // Its name says its details are open, and no other name: read on every visit, as Orca reads aria-selected only
+      // Its name says its details are open, and no other name: read on every visit, as screen readers report the selected state only
       // when it changes.
       await expectLocator(cells(page).nth(4)).toHaveAccessibleName(`${name}${SHOWN}`);
       expect((await names(page)).filter((name) => name.endsWith(SHOWN))).toHaveLength(1);
@@ -875,7 +876,7 @@ describe('history on the Overview and in the filters (file://)', { timeout: 60_0
       await expectLocator(region(page)).toHaveAttribute('data-run-id', (await cells(page).nth(5).getAttribute('data-run-id')) ?? '');
       await page.keyboard.press(key);
       await expectLocator(region(page)).toHaveCount(0);
-      // None chosen: "false" on every run, or Chromium would take the focused run as selected; no name says it.
+      // None chosen: "false" on every run; no name says it.
       expect(await page.locator('[role="option"][aria-selected="true"]').count()).toBe(0);
       expect(await page.locator('[role="option"]:not([aria-selected="false"])').count()).toBe(0);
       expect((await names(page)).filter((name) => name.endsWith(SHOWN))).toEqual([]);

@@ -206,8 +206,9 @@ function SelectedRun({ cell, date, include, notes, source, onClose }: { cell: St
  * focus staying on the option; the selected run again, or Close, closes them, focus back on its option. Names are
  * short (cellName); nothing opens on hover. A cell keeps its run id (`data-run-id`).
  *
- * The chosen run's name ends with SHOWN, read on every visit, whatever the screen reader: Orca says "selected" only
- * as the selection changes, not on arrowing back to the run, so aria-selected alone cannot carry it.
+ * The chosen run has aria-selected "true", every other run "false". Its name also ends with SHOWN, read on every
+ * visit: screen readers report a single-select listbox's state only when it changes, so the name carries the open
+ * state.
  *
  * Escape closes the details too, from the strip or from inside them, including while a screen reader's browse
  * mode or caret browsing reads them: focus then rests on an ancestor (`main`) and only the selection's anchor is
@@ -295,14 +296,12 @@ function Strip({ cells, include, notes, source }: { cells: readonly StripCell[];
               <span
                 key={cell.run.id}
                 role="option"
-                // A run chosen: it alone says so; the others carry nothing, or Orca says "not selected" after each. None
-                // chosen: "false" on every run, since without any aria-selected Chromium takes the focused one as selected.
-                aria-selected={selected === null ? 'false' : index === selected ? 'true' : undefined}
+                aria-selected={index === selected ? 'true' : 'false'}
                 class={classes.filter(Boolean).join(' ')}
                 tabIndex={index === active ? 0 : -1}
                 data-cell={index}
                 data-run-id={cell.run.id}
-                // Its name says it too, read on every visit: Orca reports a listbox's selection only when it changes.
+                // The name carries the open state: screen readers report a single-select listbox's state only when it changes.
                 aria-label={`${cell.current ? 'This run: ' : ''}${name}${index === selected ? SHOWN : ''}`}
                 onFocus={() => setActive(index)}
                 onClick={() => {
