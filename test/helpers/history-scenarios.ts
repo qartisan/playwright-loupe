@@ -270,20 +270,20 @@ export function historyScenario(name: HistoryScenario, sample: LoupeReport): { r
       // `--project chromium-a` every time: the other project's tests never ran.
       const project = sample.projects[0]?.name ?? '';
       const only = makeSelection({ projects: [project] });
-      report = selected(sample, only, ['project']);
-      runs = pastRuns(report, { pattern: (test, index, run) => (test.project === project ? normal(test, index, run) : '-'), run: () => ({ scope: 'partial', scopeReasons: ['project'], selection: only }) });
+      report = selected(sample, only, ['project-filter']);
+      runs = pastRuns(report, { pattern: (test, index, run) => (test.project === project ? normal(test, index, run) : '-'), run: () => ({ scope: 'partial', scopeReasons: ['project-filter'], selection: only }) });
       break;
     }
     case 'two-selections': {
       // Two npm scripts in one stream: `regression` (--project chromium-a) and `smoke` (--grep @smoke), in turn.
       const project = sample.projects[0]?.name ?? '';
       const regression = makeSelection({ projects: [project], script: 'regression' });
-      report = selected(sample, regression, ['project']);
+      report = selected(sample, regression, ['project-filter']);
       // The newest run (19) is a smoke run: the previous regression run is the one before it.
       const isRegression = (run: number) => run % 2 === 0;
       runs = pastRuns(report, {
         pattern: (test, index, run) => (isRegression(run) ? (test.project === project ? normal(test, index, run) : '-') : index % 3 === 0 ? normal(test, index, run) : '-'),
-        run: (run) => (isRegression(run) ? { scope: 'partial', scopeReasons: ['project'], selection: regression } : { scope: 'partial', scopeReasons: ['grep'], selection: SMOKE }),
+        run: (run) => (isRegression(run) ? { scope: 'partial', scopeReasons: ['project-filter'], selection: regression } : { scope: 'partial', scopeReasons: ['grep'], selection: SMOKE }),
       });
       break;
     }

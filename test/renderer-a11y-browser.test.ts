@@ -54,7 +54,7 @@ const TRIMMED_FAILING = (JSON.parse(readFileSync(SAMPLE, 'utf8')) as LoupeReport
 /** The oldest failed run of a strip: in the trimmed scenario, a run whose errors were left out. */
 const oldestFailed = (page: Page) => page.locator('.strip-cell[aria-label*=", failed"]').first().click();
 
-type PlainDataset = 'sample' | 'cascade' | 'noPoints' | 'tiles' | 'many' | 'missingMedia' | 'longCommand' | 'tooLongCommand' | 'traceViewer';
+type PlainDataset = 'sample' | 'cascade' | 'noPoints' | 'tiles' | 'many' | 'missingMedia' | 'longCommand' | 'tooLongCommand' | 'traceViewer' | 'longSelection' | 'unknownSelection';
 
 /** The sample with an embedded run history, one dataset per dev scenario used (test/helpers/history-scenarios.ts). */
 const HISTORY_DATASETS = {
@@ -71,6 +71,9 @@ const HISTORY_DATASETS = {
   historyNotesAbove: 'normal',
   historyTrimmed: 'trimmed',
   historyTrimmedParts: 'several-streams',
+  historyTwoSelections: 'two-selections',
+  historyNoSelection: 'no-selection',
+  historyNotComparable: 'not-comparable',
 } as const satisfies Record<string, HistoryScenario>;
 
 /** How a dataset's block differs from its scenario's: no notes file yet, configured in a folder above the config's. */
@@ -108,7 +111,7 @@ const comparisonMode = (label: string): StateOptions => ({ arrange: clickText('.
 const MATRIX: State[] = [
   // Overview
   ['overview: failure points card, run errors, run details', 'sample', '#/', { reached: '.widget-failure-points' }],
-  ['overview opened on the run details, from the partial run pill', 'sample', '#/run-details', { reached: '#w-run-details:focus' }],
+  ['overview opened on the run details, from the selection pill', 'sample', '#/run-details', { reached: '#w-run-details:focus' }],
   ['overview: without the failure points card', 'noPoints', '#/', { arrange: async (page) => expect(await page.locator('.widget-failure-points').count()).toBe(0) }],
   ['overview: cascade', 'cascade', '#/', { reached: '.widget-failure-points' }],
   ['overview: rerun command above the Windows limit', 'longCommand', '#/', { reached: '.rerun-note' }],
@@ -232,6 +235,23 @@ const MATRIX: State[] = [
   ['trimmed: test, other streams open, some left out', 'historyTrimmedParts', `#/test/${FAILING}`, { arrange: click('details.history-more > summary'), reached: 'details.history-more[open]' }],
   ['forced colours: trimmed, overview, what the report left out', 'historyTrimmed', '#/', { forcedColors: true, reached: '.verdict-history > h3 + .history-notice' }],
   ['forced colours: trimmed, a run whose errors were left out selected', 'historyTrimmed', `#/test/${TRIMMED_FAILING}`, { forcedColors: true, arrange: oldestFailed, reached: '.run-selected .history-note' }],
+  // Test selections: the header pill (an npm script first, a selection longer than the header), the verdict's
+  // comparison and the never-compared line, a run of another selection or recorded without one selected with the
+  // line about the strip's dot, and the Test selection group of Run details.
+  ['selection: overview, the pill with an npm script, compared with the same selection', 'historyTwoSelections', '#/', { reached: '.verdict-history .history-delta' }],
+  ['selection: header at 640px, a long selection cut', 'longSelection', '#/', { width: 640, reached: '.scope-pill' }],
+  ['selection: header at 360px, the short pill', 'longSelection', '#/', { width: 360, reached: '.scope-pill-short' }],
+  ['selection: pill focused', 'longSelection', '#/', { arrange: (page) => page.locator('.scope-pill').focus(), reached: '.scope-pill:focus' }],
+  ['selection: run details, every row of the test selection', 'longSelection', '#/run-details', { reached: '#w-run-details:focus' }],
+  ['selection: run details at 320px', 'longSelection', '#/run-details', { width: 320, reached: '.run-details-selection' }],
+  ['selection: run details of a selection that could not be read, with its scope row', 'unknownSelection', '#/run-details', { reached: '#w-run-details:focus' }],
+  ['selection: overview, the current run never compared', 'historyNotComparable', '#/', { reached: '.verdict-history .history-note' }],
+  ['selection: test, a run of another selection selected', 'historyTwoSelections', `#/test/${FAILING}`, { arrange: click('.strip-flagged'), reached: '.run-selected' }],
+  ['selection: test, a run recorded without its selection selected', 'historyNoSelection', `#/test/${FAILING}`, { arrange: click('.strip-flagged'), reached: '.run-selected' }],
+  ['selection: test, a run never compared selected', 'historyNotComparable', `#/test/${FAILING}`, { arrange: click('.strip-flagged'), reached: '.run-selected' }],
+  ['selection: test at 320px, a run of another selection selected', 'historyTwoSelections', `#/test/${FAILING}`, { width: 320, arrange: click('.strip-flagged'), reached: '.run-selected' }],
+  ['forced colours: selection, the long pill and run details', 'longSelection', '#/run-details', { forcedColors: true, reached: '.run-details-selection' }],
+  ['forced colours: selection, a run of another selection selected', 'historyTwoSelections', `#/test/${FAILING}`, { forcedColors: true, arrange: click('.strip-flagged'), reached: '.run-selected' }],
 ];
 
 /** A file at each attachment path of `report` that a viewer shows: PNGs and a recorded video. */
@@ -276,6 +296,31 @@ function variants(sample: LoupeReport): Record<PlainDataset, LoupeReport> {
     // The sample, its settings saying the trace viewer was copied.
     traceViewer: sample,
     cascade: cascadeReport(),
+    // A selection that could not be read: the scope row of Run details.
+    unknownSelection: {
+      ...sample,
+      run: { ...sample.run, selection: { ...sample.run.selection, id: null, source: 'unknown', grepInvert: [], config: null, notComparable: ['unknown'] } },
+    },
+    // An npm script over five projects, a long grep, files, a test list, --no-deps, repeat each and an unknown option.
+    longSelection: {
+      ...sample,
+      run: {
+        ...sample.run,
+        scopeReasons: ['file-filter', 'grep', 'project-filter', 'test-list', 'unknown-option'],
+        selection: {
+          ...sample.run.selection,
+          script: 'regression-nightly',
+          projects: ['admin', 'app', 'billing', 'checkout', 'webhooks'],
+          noDeps: true,
+          grep: [{ source: `@regression|${'x'.repeat(60)}`, flags: 'gi', from: 'cli' }, { source: '@e2e', flags: 'i', from: 'config' }],
+          files: ['tests/cart.spec.ts:12', 'tests/checkout/payment.spec.ts'],
+          testList: 'lists/nightly.txt',
+          repeatEach: 2,
+          unknownOptions: ['--new-option'],
+          notComparable: ['unknown-option'],
+        },
+      },
+    },
     // Without stacks, no function is common to several failures: no failure points card.
     noPoints: {
       ...sample,

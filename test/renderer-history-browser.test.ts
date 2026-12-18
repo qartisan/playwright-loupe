@@ -6,7 +6,7 @@ import { chromium, expect as expectLocator, type Browser, type Page } from '@pla
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_RENDERER_SETTINGS, injectData, injectHistory, injectSettings } from '../src/core/inject.js';
 import { parseNotes } from '../src/core/history/notes.js';
-import { EXCLUDE_PLACEHOLDER, NO_RESULT_NOTE, runsLeftOutText, streamsLeftOutText, trimmedText, exclusionCopy, exclusionCopyFor, NO_RETRIES_TEXT, ORIGIN_TEXT, STATE_HELP, noStatesText, notesInvalidText, whichRunsText, STATE_LABEL, countersText, loadHistory, stateCount, streamDefinition, streamName } from '../src/renderer/history.js';
+import { stripMarkText, EXCLUDE_PLACEHOLDER, NO_RESULT_NOTE, runsLeftOutText, streamsLeftOutText, trimmedText, exclusionCopy, exclusionCopyFor, NO_RETRIES_TEXT, ORIGIN_TEXT, STATE_HELP, noStatesText, notesInvalidText, whichRunsText, STATE_LABEL, countersText, loadHistory, stateCount, streamDefinition, streamName } from '../src/renderer/history.js';
 import type { EmbeddedHistory } from '../src/schema/history-v1.js';
 import type { LoupeReport } from '../src/schema/v2.js';
 import { HISTORY_STATES, testCells } from '../src/shared/history.js';
@@ -29,7 +29,7 @@ const SAMPLE = path.join(ROOT, 'src/renderer/dev/sample.json');
  * `placeholder`: a page whose history placeholder was never replaced (an older reporter); `include-all`: `normal`
  * with `history.include: 'all'`; `notes-all`: `notes` with it.
  */
-type Page_ = HistoryScenario | 'placeholder' | 'include-all' | 'notes-all' | 'notes-path' | 'absent-path' | 'notes-off' | 'unrecorded' | 'invalid-above' | 'all-excluded-above' | 'current-above' | 'tallest' | 'cut-mid' | 'whole' | 'unflagged' | 'trimmed' | 'trimmed-parts';
+type Page_ = HistoryScenario | 'placeholder' | 'include-all' | 'notes-all' | 'notes-path' | 'absent-path' | 'notes-off' | 'unrecorded' | 'invalid-above' | 'all-excluded-above' | 'current-above' | 'tallest' | 'cut-mid' | 'whole' | 'unflagged' | 'trimmed' | 'trimmed-parts' | 'long-selection';
 const PAGES: Page_[] = [
   'none',
   'placeholder',
@@ -38,6 +38,11 @@ const PAGES: Page_[] = [
   'skipped',
   'all-excluded',
   'current-partial',
+  'all-partial',
+  'two-selections',
+  'selection-and-full',
+  'no-selection',
+  'not-comparable',
   'version-break',
   'skipped-some',
   'several-streams',
@@ -61,6 +66,7 @@ const PAGES: Page_[] = [
   'unflagged',
   'trimmed',
   'trimmed-parts',
+  'long-selection',
 ];
 /** A notes file in a folder above the Playwright config's, as the block names it. */
 const ABOVE = '../shared/loupe.notes.json';
@@ -75,6 +81,7 @@ const BASE: Partial<Record<Page_, HistoryScenario>> = {
   'invalid-above': 'notes-invalid',
   'all-excluded-above': 'all-excluded',
   'current-above': 'notes-current',
+  'long-selection': 'two-selections',
   tallest: 'notes-and-launch',
   'cut-mid': 'normal',
   whole: 'normal',
@@ -99,6 +106,8 @@ const WHOLE = 'Error: expect(received).toBe(expected)\n\nExpected: 3\nReceived: 
  * absent); `history.notes: false`; a run that is not recorded (no id).
  */
 const VARIANT: Partial<Record<Page_, (block: EmbeddedHistory) => EmbeddedHistory>> = {
+  // The smoke runs' grep, one token longer than a narrow screen.
+  'long-selection': (block) => ({ ...block, selections: block.selections.map((item) => (item.grep.length === 0 ? item : { ...item, grep: [{ ...item.grep[0]!, source: `@smoke|${'x'.repeat(120)}` }] })) }),
   'include-all': (block) => ({ ...block, include: 'all' }),
   'notes-all': (block) => ({ ...block, include: 'all' }),
   'notes-path': (block) => ({ ...block, notesPath: 'e2e/team-notes.json' }),
@@ -385,8 +394,25 @@ describe('history on the Overview and in the filters (file://)', { timeout: 60_0
   it('a current run with a selection no earlier run has: why there is no delta, and the states', async () => {
     const page = await open('current-partial', '#/');
     expect(await zone(page).locator('.history-delta').count()).toBe(0);
-    expect(await zone(page).locator('.history-note').first().innerText()).toBe('No earlier run with this selection in this stream.');
+    expect(await zone(page).locator('.history-note').first().innerText()).toBe('No earlier run with this selection in this stream to compare with.');
     expect(await zone(page).locator('.history-state').count()).toBe(HISTORY_STATES.length);
+    await page.close();
+  });
+
+  it.each([
+    ['two-selections', /^Since the previous run with the same selection \(.+\): pass rate /],
+    ['all-partial', /^Since the previous run with the same selection \(.+\): pass rate /],
+    ['selection-and-full', /^Since the previous full run \(.+\): pass rate /],
+  ] as const)('%s: the verdict names the run it compares with', async (name, delta) => {
+    const page = await open(name, '#/');
+    await expect.poll(() => zone(page).locator('.history-delta').innerText()).toMatch(delta);
+    await page.close();
+  });
+
+  it('a current run never compared: no delta, every reason named', async () => {
+    const page = await open('not-comparable', '#/');
+    expect(await zone(page).locator('.history-delta').count()).toBe(0);
+    expect(await zone(page).locator('.history-note').first().innerText()).toBe('This run is never compared with earlier runs: global timeout reached.');
     await page.close();
   });
 
@@ -653,7 +679,7 @@ describe('history on the Overview and in the filters (file://)', { timeout: 60_0
       const page = await open('normal', testHash(failing));
       for (const [index, use, flagged, word] of [
         [9, "Excluded run (staging database restored during the run): not used in this test's history", false, ', excluded'],
-        [5, "Run with another test selection: used in this test's history, not in run comparisons", true, ', other selection'],
+        [5, "Run with a test selection other than this run's: used in this test's history, not in run comparisons", true, ', other selection'],
         [13, "Run from the IDE: used in this test's history, not in run comparisons", true, ''],
       ] as const) {
         const cell = cells(page).nth(index);
@@ -672,7 +698,53 @@ describe('history on the Overview and in the filters (file://)', { timeout: 60_0
       expect(await region(page).locator('.run-selected-use').count()).toBe(0);
       expect(await page.locator('.strip-excluded').count()).toBe(1);
       expect(await page.locator('.strip-flagged').count()).toBe(2);
+      // What the dot means, as visible text under the strip, read in the page's order.
+      await expectLocator(page.locator('.strip-block > .history-note')).toHaveText(stripMarkText('full'));
       await page.close();
+    });
+
+    it('a long test selection wraps in the details at 320px, never wider than the page', async () => {
+      const page = await browser.newPage({ viewport: { width: 320, height: 900 } });
+      await page.goto(`${urls['long-selection']}${testHash(failing)}`);
+      await page.locator('.strip-flagged').first().click();
+      await expectLocator(page.locator('.run-selected-facts li', { hasText: `grep @smoke|${'x'.repeat(120)}` })).toHaveCount(1);
+      expect(await page.evaluate<number>('document.documentElement.scrollWidth - document.documentElement.clientWidth')).toBe(0);
+      const fact = await page.locator('.run-selected-facts li', { hasText: 'Test selection: ' }).boundingBox();
+      const zone = await page.locator('.run-selected').boundingBox();
+      expect(fact!.x + fact!.width).toBeLessThanOrEqual(zone!.x + zone!.width);
+      await page.close();
+    });
+
+    it('no dot, no line about it: every run of the strip like this one', async () => {
+      const page = await open('all-partial', testHash(failing));
+      await cells(page).first().waitFor();
+      expect(await page.locator('.strip-flagged').count()).toBe(0);
+      expect(await page.getByText(stripMarkText('full')).count()).toBe(0);
+      await page.close();
+    });
+
+    it('each run\'s test selection in its details: another selection with its npm script, this run\'s, none recorded', async () => {
+      const page = await open('normal', testHash(failing));
+      const fact = () => region(page).locator('.run-selected-facts li', { hasText: 'Test selection: ' });
+      await select(page, 5);
+      await expectLocator(fact()).toHaveText('Test selection: npm script smoke · grep @smoke');
+      await select(page, 0);
+      await expectLocator(fact()).toHaveText('Test selection: full run');
+      // The current run of this stream: plain.
+      await select(page, (await cells(page).count()) - 1);
+      await expectLocator(fact()).toHaveText('Test selection: full run');
+      await page.close();
+      // The sample's current run: --grep-invert.
+      const partial = await open('current-partial', testHash(failing));
+      await partial.locator('.strip-cell').last().click();
+      await expectLocator(partial.locator('.run-selected-facts li', { hasText: 'Test selection: ' })).toHaveText('Test selection: grep-invert is slow');
+      await partial.close();
+      const old = await open('no-selection', testHash(failing));
+      await old.locator('.strip-cell').last().waitFor();
+      await old.locator('.strip-cell').nth(10).click();
+      await expectLocator(old.locator('.run-selected-facts li', { hasText: 'Test selection: ' })).toHaveText('Test selection: not recorded');
+      await expectLocator(old.locator('.run-selected-use')).toHaveText("Run recorded without its test selection, by an earlier Loupe: used in this test's history, not in run comparisons");
+      await old.close();
     });
 
     it('a run excluded by loupe.notes.json: drawn hollow, its name says "excluded" only; the details give the reason with its source and the note, as text', async () => {

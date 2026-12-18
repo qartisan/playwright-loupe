@@ -145,25 +145,29 @@ describe('header and run details in a browser (file://)', { timeout: 60_000 }, (
     await page.close();
   });
 
-  it('shows the run details on the Overview in three groups, each a description list under its heading', async () => {
+  it('shows the run details on the Overview in four groups, each a description list under its heading', async () => {
     const { page, errors } = await open(urls['short']!);
     const card = page.getByRole('region', { name: 'Run details' });
     await card.waitFor();
-    expect(await card.locator('h3').allTextContents()).toEqual(['Run', 'Code', 'Environment']);
-    const labels = (name: string) => card.locator(`dl[aria-labelledby="run-details-${name.toLowerCase()}"] > div > dt`).allTextContents();
-    expect(await labels('Run')).toEqual(['Scope', 'CI', 'Workers', 'Shard']);
+    expect(await card.locator('h3').allTextContents()).toEqual(['Run', 'Code', 'Environment', 'Test selection']);
+    const labels = (name: string) => card.locator(`dl[aria-labelledby="run-details-${name.toLowerCase().replace(' ', '-')}"] > div > dt`).allTextContents();
+    // No scope row: the selection was read, the Test selection group says it.
+    expect(await labels('Run')).toEqual(['CI', 'Workers', 'Shard']);
     expect(await labels('Code')).toEqual(['Commit', 'Branch', 'Repository']);
     expect(await labels('Environment')).toEqual(['Playwright', 'Loupe', 'Node', 'OS']);
+    expect(await labels('Test selection')).toEqual(['Projects', 'Grep invert', 'Config', 'Compared', 'Id']);
     // Each <dl> is named by its heading.
-    for (const name of ['Run', 'Code', 'Environment']) {
+    for (const name of ['Run', 'Code', 'Environment', 'Test selection']) {
       const id = await card.locator('h3', { hasText: name }).getAttribute('id');
       expect(await card.locator(`dl[aria-labelledby="${id}"]`).count()).toBe(1);
     }
-    expect(await card.locator('dl > div > dd').count()).toBe(11);
+    expect(await card.locator('dl > div > dd').count()).toBe(15);
     const value = (label: string) => card.locator('dl > div', { has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) }).locator('dd');
-    // The sample is a partial run, filtered with --grep-invert.
+    // The sample is a partial run, filtered with --grep-invert: said by the selection, not by a scope row.
     expect(report.run.scopeReasons).toEqual(['grep']);
-    expect(await value('Scope').textContent()).toBe('Partial run: grep filter');
+    expect(await value('Grep invert').textContent()).toBe('is slow (command line)');
+    // The selection id in monospace.
+    expect(await value('Id').locator('code').textContent()).toBe(report.run.selection.id);
     expect(await value('Shard').textContent()).toBe('2 of 4');
     expect(await value('CI').textContent()).toBe('GitHub Actions');
     expect(await value('Repository').locator('a').count()).toBe(0);
@@ -179,8 +183,11 @@ describe('header and run details in a browser (file://)', { timeout: 60_000 }, (
   it('shows the groups side by side when there is room, stacked on narrow screens', async () => {
     for (const [width, columns] of [[1300, 3], [480, 1]] as const) {
       const { page } = await open(urls['short']!, { width });
-      const tops = await page.locator('.run-details-group').evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().top)));
-      expect(tops).toHaveLength(3);
+      const all = await page.locator('.run-details-group').evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().top)));
+      // The test selection after the three others, across the card.
+      expect(all).toHaveLength(4);
+      const tops = all.slice(0, 3);
+      expect(all[3]).toBeGreaterThan(Math.max(...tops));
       expect(new Set(tops).size).toBe(columns === 3 ? 1 : 3);
       if (columns === 1) expect([...tops].sort((a, b) => a - b)).toEqual(tops);
       expect((await boxes(page)).overflow).toBe(0);
@@ -204,6 +211,25 @@ describe('header and run details in a browser (file://)', { timeout: 60_000 }, (
     await fallback.page.close();
   });
 
+  it('a selection that could not be read: the scope row first, the Test selection group says so', async () => {
+    const unknown = {
+      ...report,
+      run: {
+        ...report.run,
+        selection: { ...report.run.selection, id: null, source: 'unknown', grepInvert: [], config: null, notComparable: ['unknown'] },
+      },
+    } as LoupeReport;
+    const { page } = await open(writeReport('unknown-selection', unknown, 'Unknown selection'));
+    const card = page.getByRole('region', { name: 'Run details' });
+    await card.waitFor();
+    const row = (label: string) => card.locator('dl > div', { has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) }).locator('dd');
+    expect(await card.locator('dl[aria-labelledby="run-details-run"] > div > dt').first().textContent()).toBe('Scope');
+    expect(await row('Scope').textContent()).toBe('Partial run: grep filter');
+    expect(await row('Compared').textContent()).toBe('never: selection not readable');
+    expect(await card.locator('dt', { hasText: /^Id$/ }).count()).toBe(0);
+    await page.close();
+  });
+
   it('hides empty fields, and a group without any field', async () => {
     const bare = {
       ...report,
@@ -212,11 +238,12 @@ describe('header and run details in a browser (file://)', { timeout: 60_000 }, (
     const { page } = await open(writeReport('bare', bare, 'Bare run'));
     const card = page.getByRole('region', { name: 'Run details' });
     await card.waitFor();
-    expect(await card.locator('h3').allTextContents()).toEqual(['Run', 'Environment']);
-    expect(await card.locator('dl').count()).toBe(2);
-    expect(await card.locator('dt').allTextContents()).toEqual(['Scope', 'CI', 'Workers', 'Playwright', 'Loupe', 'Node', 'OS']);
+    // The test selection always has a row: whether the run is compared.
+    expect(await card.locator('h3').allTextContents()).toEqual(['Run', 'Environment', 'Test selection']);
+    expect(await card.locator('dl').count()).toBe(3);
+    expect(await card.locator('dt').allTextContents()).toEqual(['CI', 'Workers', 'Playwright', 'Loupe', 'Node', 'OS', 'Projects', 'Grep invert', 'Config', 'Compared', 'Id']);
     expect(await card.textContent()).not.toMatch(/null|unknown|—/);
-    expect(await card.locator('dd').first().textContent()).toBe('Full run');
+    expect(await card.locator('dd').first().textContent()).toBe('No');
     await page.close();
   });
 });

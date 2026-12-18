@@ -1,3 +1,4 @@
+import type { LoupeReport } from '../../schema/v2.js';
 import { HISTORY_STATES } from '../../shared/history.js';
 import { formatRunStart } from '../datetime.js';
 import { plural } from '../format.js';
@@ -17,6 +18,7 @@ import {
   type ReportHistory,
 } from '../history.js';
 import { facetHref } from '../filters/store.js';
+import { previousRunText } from '../selection.js';
 import { HistoryHelp } from './HistoryHelp.js';
 import { HistoryNotice } from './HistoryNotice.js';
 
@@ -30,7 +32,7 @@ import { HistoryNotice } from './HistoryNotice.js';
  * points to its state's definition (aria-describedby), read on focus even
  * while the disclosure is closed; the title stays for the mouse.
  */
-export function VerdictHistory({ history }: { history: ReportHistory }) {
+export function VerdictHistory({ history, selection }: { history: ReportHistory; selection: LoupeReport['run']['selection'] }) {
   const { analysis } = history;
   const { delta, noDelta, history: block } = analysis;
   const previous = delta ? formatRunStart(delta.previous.startedAt) : null;
@@ -46,7 +48,7 @@ export function VerdictHistory({ history }: { history: ReportHistory }) {
       {trimmed && <HistoryNotice>{trimmed}</HistoryNotice>}
       {delta ? (
         <p class="history-delta">
-          Since the previous {block.include === 'all' ? '' : 'full '}run
+          Since the {previousRunText(block.include, selection)}
           {previous && (
             <>
               {' '}
@@ -59,7 +61,7 @@ export function VerdictHistory({ history }: { history: ReportHistory }) {
         </p>
       ) : (
         // "No earlier run" says less than the reason no state is shown (first run, all skipped, all excluded): that line alone.
-        noDelta && !(noDelta === 'no-earlier-run' && analysis.noStates) && <p class="history-note">{noDeltaText(noDelta, block.current, block.include, notesName(block))}</p>
+        noDelta && !(noDelta === 'no-earlier-run' && analysis.noStates) && <p class="history-note">{noDeltaText(noDelta, block.current, block.include, notesName(block), selection)}</p>
       )}
       {analysis.statesShown ? (
         <ul class="history-states" aria-label="Tests by history state">

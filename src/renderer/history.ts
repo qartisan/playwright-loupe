@@ -17,6 +17,7 @@ import {
 } from '../shared/history.js';
 import { formatRunStart, type DateFormatOptions } from './datetime.js';
 import { plural } from './format.js';
+import { isPlainSelection, notComparableLabels } from './selection.js';
 
 /**
  * The run history of the report, from the `loupe-history` block of the page:
@@ -207,16 +208,23 @@ export function exclusionCopy(block: Pick<EmbeddedHistory, 'current' | 'notesFil
   return exclusionCopyFor(block.current.id, block);
 }
 
-export function noDeltaText(reason: NoDeltaReason, current: Exclusion, include: 'full' | 'all', notes: string | null): string {
+/** The current run's selection, as the no-delta line names it: plain or not, and its reasons never to compare. */
+type CurrentSelection = Parameters<typeof isPlainSelection>[0] & Pick<LoupeReport['run']['selection'], 'notComparable'>;
+
+export function noDeltaText(reason: NoDeltaReason, current: Exclusion, include: 'full' | 'all', notes: string | null, selection: CurrentSelection): string {
   switch (reason) {
     case 'current-excluded':
       return `This run is excluded (${exclusionReasons(current, notes)}): it is not compared with earlier runs.`;
     case 'current-ide':
       return 'This run comes from the IDE (VS Code extension, UI or watch mode): it is not compared with earlier runs.';
     case 'current-not-comparable':
-      return 'This run is not compared with earlier runs.';
+      return `This run is never compared with earlier runs: ${notComparableLabels(selection.notComparable, selection.unknownOptions).join(', ')}.`;
     case 'no-earlier-run':
-      return include === 'all' ? 'No earlier run in this stream to compare with.' : 'No earlier run with this selection in this stream.';
+      return include === 'all'
+        ? 'No earlier run in this stream to compare with.'
+        : isPlainSelection(selection)
+          ? 'No earlier full run in this stream to compare with.'
+          : 'No earlier run with this selection in this stream to compare with.';
   }
 }
 
@@ -256,11 +264,11 @@ export function cellUse(cell: Pick<HistoryCell, 'run' | 'flags'>, include: 'full
   const subject = flags.includes('ide')
     ? 'Run from the IDE'
     : flags.includes('not-comparable')
-      ? `Run never compared (${(run.nc ?? []).join(', ')})`
+      ? `Run never compared (${notComparableLabels(run.nc ?? []).join(', ')})`
       : flags.includes('no-selection')
-        ? 'Run recorded without its test selection'
+        ? 'Run recorded without its test selection, by an earlier Loupe'
         : flags.includes('other-selection')
-          ? 'Run with another test selection'
+          ? "Run with a test selection other than this run's"
           : null;
   if (subject === null) return null;
   return `${subject}: ${include === 'all' ? all : "used in this test's history, not in run comparisons"}`;
@@ -365,6 +373,14 @@ export function countersText(counters: Counters, retries: boolean): string {
   const parts = [`Failed ${counters.failures} of the last ${plural(counters.considered, 'run')}`, `changed status ${times(counters.statusChanges)}`];
   if (retries) parts.push(`passed on retry ${times(counters.passedOnRetry)}`);
   return parts.join(' · ');
+}
+
+/**
+ * What the dot under a run of the strip means, as visible text under the strip when one has it: never the mark
+ * alone (an option's name says it with a word, cellName). Runs not compared with this one at run level.
+ */
+export function stripMarkText(include: 'full' | 'all'): string {
+  return `A dot under a run marks a run that run comparisons ${include === 'all' ? "would leave out without history.include 'all'" : 'leave out'}: another test selection (or none recorded), a run never compared, or a run from the IDE.`;
 }
 
 /** Which runs each level uses, as `history.include` sets it: the "Which runs are used" paragraph of HistoryHelp. */

@@ -9,10 +9,11 @@ import type { LoupeReport } from '../src/schema/v2.js';
 import { ROOT, assertBuilt } from './helpers/fixtures.js';
 
 /**
- * The header in the built renderer, with and without the partial run pill:
+ * The header in the built renderer, with and without the selection pill:
  * nothing overflows or overlaps, the sidebar toggle keeps its size and place,
- * the pill sits on the line of the status, and the header meets the sidebar
- * and the content directly (no banner between them).
+ * the pill sits on the line of the status, a long selection ends with "…"
+ * inside the pill, and the header meets the sidebar and the content directly
+ * (no banner between them).
  */
 
 const RENDERER = path.join(ROOT, 'dist/renderer/index.html');
@@ -26,14 +27,18 @@ const VIEWPORTS: Array<[string, Viewport]> = [
   ['1280x400', { width: 1280, height: 400 }],
 ];
 const THEMES = ['light', 'dark'] as const;
-/** Same breakpoint as styles.css: below it the pill says "Partial" alone. */
+/** Same breakpoint as styles.css: below it the pill says "Selection" alone. */
 const SHORT_PILL_MAX = 440;
 
 type Dataset = 'partial' | 'long' | 'full';
-/** The sample is partial (grep); `long` has the longest reason and several others; `full` has none. */
+const LONG = `@regression|${'x'.repeat(60)}`;
+/**
+ * The sample is partial (--grep-invert); `long` is an npm script over five projects with a long grep, files and
+ * LOUPE_RUN_SCOPE=partial, longer than any header; `full` selects nothing.
+ */
 const PILL: Record<Dataset, string | null> = {
-  partial: 'Partial: grep filter',
-  long: 'Partial: LOUPE_RUN_SCOPE=partial +3',
+  partial: 'Selection: grep-invert is slow',
+  long: `Selection: regression-nightly · admin, app +3 · grep ${LONG.slice(0, 29)}… · grep-invert is slow · 2 files · LOUPE_RUN_SCOPE=partial`,
   full: null,
 };
 
@@ -42,7 +47,7 @@ const PARTS = ['.masthead [aria-controls="sidebar"]', '.brand', '.run-status', '
 
 type Box = { x: number; y: number; width: number; height: number };
 
-describe('header with the partial run pill (file://)', { timeout: 60_000 }, () => {
+describe('header with the selection pill (file://)', { timeout: 60_000 }, () => {
   let browser: Browser;
   let workDir: string;
   const urls = {} as Record<Dataset, string>;
@@ -53,8 +58,21 @@ describe('header with the partial run pill (file://)', { timeout: 60_000 }, () =
     const sample = JSON.parse(readFileSync(SAMPLE, 'utf8')) as LoupeReport;
     const reports: Record<Dataset, LoupeReport> = {
       partial: sample,
-      long: { ...sample, run: { ...sample.run, scopeReasons: ['env', 'file-filter', 'grep', 'project-filter'] } },
-      full: { ...sample, run: { ...sample.run, scope: 'full', scopeReasons: [] } },
+      long: {
+        ...sample,
+        run: {
+          ...sample.run,
+          scopeReasons: ['env', 'file-filter', 'grep', 'project-filter'],
+          selection: {
+            ...sample.run.selection,
+            script: 'regression-nightly',
+            projects: ['admin', 'app', 'billing', 'checkout', 'webhooks'],
+            grep: [{ source: LONG, flags: 'gi', from: 'cli' }],
+            files: ['tests/a.spec.ts', 'tests/b.spec.ts'],
+          },
+        },
+      },
+      full: { ...sample, run: { ...sample.run, scope: 'full', scopeReasons: [], selection: { ...sample.run.selection, grepInvert: [] } } },
     };
     const template = readFileSync(RENDERER, 'utf8');
     for (const [name, report] of Object.entries(reports) as Array<[Dataset, LoupeReport]>) {
@@ -91,11 +109,19 @@ describe('header with the partial run pill (file://)', { timeout: 60_000 }, () =
         const page = await open(dataset, viewport, theme);
         const expected = PILL[dataset];
 
-        // The pill on a partial run only, with its visible text: shortened on narrow headers.
+        // The pill on a run with a selection only, with its visible text: shortened on narrow headers.
         expect(await page.locator('.scope-pill').count()).toBe(expected === null ? 0 : 1);
         if (expected !== null) {
-          expect(await page.locator('.scope-pill').innerText()).toBe(viewport.width <= SHORT_PILL_MAX ? 'Partial' : expected);
+          expect(await page.locator('.scope-pill').innerText()).toBe(viewport.width <= SHORT_PILL_MAX ? 'Selection' : expected);
           expect(await page.locator('.scope-pill').getAttribute('aria-label')).toBe(`${expected}. Show details in Run details`);
+          // Too long for the header: cut with "…" inside the pill, never past it.
+          const text = page.locator('.scope-pill-full');
+          const cut = await text.evaluate((element) => element.scrollWidth > element.clientWidth + 1);
+          if (dataset === 'long' && viewport.width > SHORT_PILL_MAX) {
+            expect(cut).toBe(true);
+            expect(await text.evaluate((element) => element.ownerDocument.defaultView!.getComputedStyle(element).textOverflow)).toBe('ellipsis');
+          }
+          if (dataset === 'partial' && viewport.width >= 1280) expect(cut).toBe(false);
         }
         expect(await page.locator('.banner, [role="note"]').count()).toBe(0);
 

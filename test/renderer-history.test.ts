@@ -25,10 +25,14 @@ import {
   streamDefinition,
   streamName,
   streamsLeftOutText,
+  stripMarkText,
   trimmedText,
   whichRunsText,
   type ReportHistory,
 } from '../src/renderer/history.js';
+import { notComparableLabels, previousRunText, selectionText } from '../src/renderer/selection.js';
+import { NOT_COMPARABLE_REASONS } from '../src/core/selection.js';
+import { PLAIN_SELECTION, makeSelection } from './helpers/history.js';
 import type { EmbeddedRun, Trimmed } from '../src/schema/history-v1.js';
 import type { LoupeReport } from '../src/schema/v2.js';
 
@@ -150,18 +154,25 @@ describe('verdict history texts', () => {
 
   it('why there is no delta, why no state is shown; never a cause', () => {
     const none = { excluded: null };
-    expect(noDeltaText('current-excluded', { excluded: 'staging restored' }, 'full', N)).toBe('This run is excluded (staging restored): it is not compared with earlier runs.');
-    expect(noDeltaText('current-excluded', { excluded: null, notesExcluded: 'bad merge' }, 'full', N)).toBe('This run is excluded (bad merge, from loupe.notes.json): it is not compared with earlier runs.');
-    expect(noDeltaText('current-excluded', { excluded: 'restore', notesExcluded: 'bad merge' }, 'full', N)).toBe(
+    const P = PLAIN_SELECTION;
+    const selected = makeSelection({ projects: ['app'] });
+    expect(noDeltaText('current-excluded', { excluded: 'staging restored' }, 'full', N, P)).toBe('This run is excluded (staging restored): it is not compared with earlier runs.');
+    expect(noDeltaText('current-excluded', { excluded: null, notesExcluded: 'bad merge' }, 'full', N, P)).toBe('This run is excluded (bad merge, from loupe.notes.json): it is not compared with earlier runs.');
+    expect(noDeltaText('current-excluded', { excluded: 'restore', notesExcluded: 'bad merge' }, 'full', N, P)).toBe(
       'This run is excluded (restore, at launch; bad merge, from loupe.notes.json): it is not compared with earlier runs.',
     );
-    expect(noDeltaText('no-earlier-run', none, 'full', N)).toBe('No earlier run with this selection in this stream.');
-    expect(noDeltaText('current-not-comparable', none, 'full', N)).toBe('This run is not compared with earlier runs.');
-    expect(noDeltaText('no-earlier-run', none, 'all', N)).toBe('No earlier run in this stream to compare with.');
+    expect(noDeltaText('no-earlier-run', none, 'full', N, selected)).toBe('No earlier run with this selection in this stream to compare with.');
+    expect(noDeltaText('no-earlier-run', none, 'full', N, P)).toBe('No earlier full run in this stream to compare with.');
+    expect(noDeltaText('no-earlier-run', none, 'all', N, selected)).toBe('No earlier run in this stream to compare with.');
+    // Every reason named, the unknown options by name.
+    const never = makeSelection({ unknownOptions: ['--new-option'], notComparable: ['last-failed', 'unknown-option', 'timed-out'] });
+    expect(noDeltaText('current-not-comparable', none, 'full', N, never)).toBe(
+      'This run is never compared with earlier runs: --last-failed, option unknown to Loupe: --new-option, global timeout reached.',
+    );
     expect(noStatesText('first-run', N)).toBe('First run of this stream: nothing to compare yet.');
     expect(noStatesText('all-excluded', N)).toBe("Every earlier run of this stream is excluded (with LOUPE_EXCLUDE or in loupe.notes.json); history.include: 'all' counts them.");
     expect(notesInvalidText(N)).toBe('loupe.notes.json could not be read: its entries are ignored (see the run output).');
-    for (const text of [...(['first-run', 'all-skipped', 'all-excluded'] as const).map((reason) => noStatesText(reason, N)), noDeltaText('current-ide', none, 'full', N), noDeltaText('current-not-comparable', none, 'full', N)]) {
+    for (const text of [...(['first-run', 'all-skipped', 'all-excluded'] as const).map((reason) => noStatesText(reason, N)), noDeltaText('current-ide', none, 'full', N, P), noDeltaText('current-not-comparable', none, 'full', N, never)]) {
       expect(text).not.toMatch(/root cause|because of/i);
     }
   });
@@ -198,7 +209,7 @@ describe('the notes file named as configured', () => {
       whichRunsText('all', notes),
       exclusionReasons({ excluded: null, notesExcluded: 'VPN' }, notes),
       exclusionReasons({ excluded: 'restore', notesExcluded: 'VPN' }, notes),
-      noDeltaText('current-excluded', { excluded: null, notesExcluded: 'bad merge' }, 'full', notes),
+      noDeltaText('current-excluded', { excluded: null, notesExcluded: 'bad merge' }, 'full', notes, PLAIN_SELECTION),
     ];
     for (const text of texts) {
       expect(text).toContain(notes);
@@ -247,10 +258,10 @@ describe('test detail texts', () => {
     expect(cellUse(cell(), 'full', N)).toBeNull();
     expect(cellUse(cell(), 'all', N)).toBeNull();
     const partial = { ...run, scopeReasons: ['grep', 'project'] };
-    expect(cellUse(cell({ run: partial, flags: ['other-selection'] }), 'full', N)).toBe("Run with another test selection: used in this test's history, not in run comparisons");
-    expect(cellUse(cell({ flags: ['no-selection'] }), 'full', N)).toBe("Run recorded without its test selection: used in this test's history, not in run comparisons");
+    expect(cellUse(cell({ run: partial, flags: ['other-selection'] }), 'full', N)).toBe("Run with a test selection other than this run's: used in this test's history, not in run comparisons");
+    expect(cellUse(cell({ flags: ['no-selection'] }), 'full', N)).toBe("Run recorded without its test selection, by an earlier Loupe: used in this test's history, not in run comparisons");
     const lastFailed = { ...run, nc: ['last-failed'] };
-    expect(cellUse(cell({ run: lastFailed, flags: ['not-comparable'] }), 'full', N)).toBe("Run never compared (last-failed): used in this test's history, not in run comparisons");
+    expect(cellUse(cell({ run: lastFailed, flags: ['not-comparable'] }), 'full', N)).toBe("Run never compared (--last-failed): used in this test's history, not in run comparisons");
     expect(cellUse(cell({ flags: ['ide'] }), 'full', N)).toBe("Run from the IDE: used in this test's history, not in run comparisons");
     expect(cellUse(cell({ run: partial, flags: ['ide', 'other-selection'] }), 'full', N)).toBe("Run from the IDE: used in this test's history, not in run comparisons");
     expect(cellUse(cell({ run: { ...run, excluded: 'x' }, flags: ['excluded'], runCounts: false }), 'full', N)).toBe("Excluded run (x): not used in this test's history");
@@ -406,5 +417,46 @@ describe('what the report left out to stay small', () => {
       }
     }
     expect(leftOut).toBeGreaterThan(100);
+  });
+});
+
+describe('selection texts of the history', () => {
+  it('the run the verdict compares with: the previous full run for a plain one, with the same selection otherwise', () => {
+    expect(previousRunText('full', PLAIN_SELECTION)).toBe('previous full run');
+    expect(previousRunText('full', makeSelection({ grep: [{ source: '@smoke', flags: 'gi', from: 'cli' }] }))).toBe('previous run with the same selection');
+    expect(previousRunText('full', makeSelection({ source: 'merge', projects: ['a'], config: null }))).toBe('previous run with the same selection');
+    expect(previousRunText('all', makeSelection({ projects: ['a'] }))).toBe('previous run');
+  });
+
+  it('a run\'s test selection, whole: full run, the npm script first, a merge, an unreadable one, none recorded', () => {
+    expect(selectionText(PLAIN_SELECTION, undefined)).toBe('full run');
+    const long = makeSelection({ projects: ['a', 'b', 'c', 'd'], grep: [{ source: 'x'.repeat(40), flags: 'gi', from: 'cli' }], files: ['one.ts', 'two.ts'] });
+    expect(selectionText(long, 'regression')).toBe(`npm script regression · a, b, c, d · grep ${'x'.repeat(40)} · one.ts, two.ts`);
+    expect(selectionText(makeSelection({ source: 'merge', projects: ['a', 'b'], config: null }), null)).toBe('merged reports: a, b');
+    expect(selectionText(makeSelection({ source: 'unknown', config: null, notComparable: ['unknown'] }), null)).toBe('not readable');
+    expect(selectionText(null, 'x')).toBeNull();
+  });
+
+  it('every reason never to compare in words', () => {
+    expect(notComparableLabels([...NOT_COMPARABLE_REASONS])).toEqual([
+      'LOUPE_RUN_SCOPE=partial',
+      '--last-failed',
+      '--only-changed',
+      'test.only',
+      'option unknown to Loupe',
+      'interrupted',
+      'global timeout reached',
+      'stopped by --max-failures',
+      'selection not readable',
+    ]);
+    expect(notComparableLabels(['something-new'])).toEqual(['something-new']);
+    expect(notComparableLabels(['unknown-option'])).toEqual(['option unknown to Loupe']);
+  });
+
+  it('what the dot under a run means, as history.include sets it', () => {
+    expect(stripMarkText('full')).toBe(
+      'A dot under a run marks a run that run comparisons leave out: another test selection (or none recorded), a run never compared, or a run from the IDE.',
+    );
+    expect(stripMarkText('all')).toContain("would leave out without history.include 'all'");
   });
 });

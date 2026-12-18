@@ -131,7 +131,7 @@ export function Verdict({ report, history = null, children }: { report: LoupeRep
           {plural(stats.total, 'test')} in <strong>{formatDuration(report.run.durationMs)}</strong>
         </p>
       </div>
-      {history && <VerdictHistory history={history} />}
+      {history && <VerdictHistory history={history} selection={report.run.selection} />}
       {children}
       {shares.length > 0 && (
         <>

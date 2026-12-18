@@ -7,7 +7,7 @@ import { EMPTY_FILTERS } from '../filters/url.js';
 import { formatDuration } from '../format.js';
 import { SIDEBAR_TOGGLE_ID, closeNarrowSidebar, sidebarOpen, toggleSidebar } from '../layout.js';
 import { currentLocation, hrefTo } from '../navigation.js';
-import { partialPillText } from '../runDetails.js';
+import { selectionPillText } from '../selection.js';
 import { singleKeyHint, useShortcuts } from '../shortcuts.js';
 import { THEME_CHOICES, setTheme, theme, type ThemeChoice } from '../theme.js';
 import { ShortcutsDialog } from './Dialog.js';
@@ -141,12 +141,13 @@ function CountLink({ outcome, count }: { outcome: Outcome; count: number }) {
 }
 
 /**
- * A partial run, next to the status: a link to the Run details of the
- * Overview, which receives focus and holds every reason. Narrow headers show
- * "Partial" alone. The name starts with the visible text (WCAG 2.5.3).
+ * The test selection of a run, next to the status: a link to the Run details
+ * of the Overview, which receives focus and holds the whole selection. A long
+ * selection ends with "…" rather than overflowing; narrow headers show
+ * "Selection" alone. The name starts with the visible text (WCAG 2.5.3) and
+ * holds the whole pill text.
  */
-function PartialPill({ reasons }: { reasons: readonly string[] }) {
-  const text = partialPillText(reasons);
+function SelectionPill({ text }: { text: { full: string; short: string } }) {
   const { route } = currentLocation.value;
   // Already there: no route change follows, so focus moves here.
   const here = route.page === 'dashboard' && route.section === 'run-details';
@@ -176,6 +177,7 @@ function PartialPill({ reasons }: { reasons: readonly string[] }) {
  */
 export function Header({ report, title }: { report: LoupeReport; title: string }) {
   const { run } = report;
+  const pill = selectionPillText(run);
 
   return (
     <header class="masthead">
@@ -206,7 +208,7 @@ export function Header({ report, title }: { report: LoupeReport; title: string }
               <OutcomeIcon outcome={run.status === 'passed' ? 'passed' : 'failed'} decorative />
               {RUN_STATUS_LABELS[run.status] ?? run.status}
             </span>
-            {run.scope === 'partial' && <PartialPill reasons={run.scopeReasons} />}
+            {pill && <SelectionPill text={pill} />}
           </div>
           <ul class="counts" aria-label="Test counts">
             {OUTCOMES.map((outcome) => (

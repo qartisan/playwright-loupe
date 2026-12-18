@@ -231,9 +231,12 @@ h1, h2, h3, strong, b { font-weight: 600; }
 .run-passed { color: var(--status-passed); }
 .run-failed, .run-timedout, .run-interrupted { color: var(--status-failed); }
 
-/* Partial run: informational, not a warning. A link to Run details. The transparent border shows in forced colours. */
+/* The test selection: informational, not a warning. A link to Run details. The transparent border shows in forced colours. */
 .scope-pill {
-  flex: none;
+  /* Shrinks before the suite name does, never below a few words; a long selection ends with "…" (the whole of it is in Run details). */
+  flex: 0 100 auto;
+  min-width: 6.5em;
+  max-width: 28em;
   display: inline-flex;
   align-items: center;
   padding: 1px 8px;
@@ -247,6 +250,7 @@ h1, h2, h3, strong, b { font-weight: 600; }
   white-space: nowrap;
 }
 .scope-pill:hover, .scope-pill:focus-visible { text-decoration: underline; }
+.scope-pill-full { overflow: hidden; text-overflow: ellipsis; }
 .scope-pill-short { display: none; }
 @media (max-width: 440px) {
   .scope-pill-full { display: none; }
@@ -564,6 +568,9 @@ pre.message {
 .run-details dl { display: flex; flex-direction: column; gap: 6px; margin: 0; }
 .run-details dl > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; align-items: baseline; }
 .run-details dt { color: var(--fg-secondary); }
+/* The test selection: across the card, its rows in columns, in reading order. */
+.run-details-selection { grid-column: 1 / -1; }
+.run-details-selection dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 6px 32px; }
 .run-details dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .run-details .copy-button { min-height: 0; padding: 1px 6px; font-size: 12px; line-height: 16px; }
 /* The copied exclusion and where it goes, under the three columns. */
@@ -1002,6 +1009,8 @@ span.dimension-tile { cursor: default; }
 .run-selected-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 6px; }
 .run-selected h3 { flex: 1 1 16rem; margin: 0; font-size: 13px; font-weight: 600; }
 .run-selected-facts { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0; padding: 0; list-style: none; }
+/* A test selection can hold a long grep or path: it wraps anywhere rather than widening the page. */
+.run-selected-facts li { min-width: 0; overflow-wrap: anywhere; }
 .run-selected-use, .run-selected-note { margin: 6px 0 0; overflow-wrap: anywhere; }
 .run-selected-extract { margin: 8px 0 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-selected-actions { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

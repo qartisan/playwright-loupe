@@ -609,11 +609,14 @@ describe('focus and title on view changes (file://)', { timeout: 30_000 }, () =>
           return before === (await scrollY(page));
         })
         .toBe(true);
-    /** Whether an element is fully inside the viewport. */
+    /**
+     * Whether an element is fully inside the viewport, to less than a pixel: the page's height can have a fraction,
+     * the scroll position cannot, so at the end of the page the last element can stop a fraction of a pixel below.
+     */
     const inViewport = (locator: Locator): Promise<boolean> =>
       locator.first().evaluate((element) => {
         const box = element.getBoundingClientRect();
-        return box.top >= 0 && box.bottom <= element.ownerDocument.documentElement.clientHeight;
+        return box.top > -1 && box.bottom < element.ownerDocument.documentElement.clientHeight + 1;
       });
 
     it('reaches the content and scrolls it with the keyboard, without horizontal scroll', async () => {

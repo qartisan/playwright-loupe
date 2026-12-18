@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { EmbeddedRun } from '../../schema/history-v1.js';
 import type { AttemptStatus, LoupeReport, TestCase } from '../../schema/v2.js';
-import { countsForTests, currentFlags, otherStreams, testCells, type HistoryCell, type ResultCode } from '../../shared/history.js';
+import { countsForTests, currentFlags, otherStreams, runSelection, testCells, type HistoryCell, type ResultCode } from '../../shared/history.js';
 import { formatRunStart } from '../datetime.js';
 import { overlayOpen } from '../layout.js';
 import { formatDuration } from '../format.js';
@@ -20,11 +20,13 @@ import {
   notesName,
   stateDetail,
   streamDefinition,
+  stripMarkText,
   streamName,
   streamsLeftOutText,
   trimmedText,
   type ReportHistory,
 } from '../history.js';
+import { selectionText } from '../selection.js';
 import { CopyButton } from './CopyButton.js';
 import { HistoryNotice } from './HistoryNotice.js';
 import { HistoryStateIcon } from './icons.js';
@@ -44,8 +46,8 @@ export function focusTestHistory(): void {
 /** What a run's copied exclusion needs from the block: the current run's history id and the notes file. */
 type ExclusionSource = Pick<ReportHistory['analysis']['history'], 'current' | 'notesFile' | 'notesPath' | 'trimmed'>;
 
-/** A cell of the strip: a run of the window, or the current run, set apart at the end. */
-type StripCell = HistoryCell & { current: boolean };
+/** A cell of the strip: a run of the window, or the current run, set apart at the end; its test selection in words (null: not recorded). */
+type StripCell = HistoryCell & { current: boolean; selection: string | null };
 type Include = ReportHistory['analysis']['history']['include'];
 
 const ATTEMPT_CODE: Record<AttemptStatus, string> = { passed: 'P', failed: 'F', timedOut: 'T', skipped: 'S', interrupted: 'I' };
@@ -89,8 +91,12 @@ function currentCell(report: LoupeReport, test: TestCase, history: ReportHistory
     // Its errors are in the attempts below: no extract here.
     failure: code === 'F' || code === 'K' ? { category: test.category, extract: null, cut: false, compared: true, leftOut: false } : null,
     current: true,
+    selection: selectionText(report.run.selection, report.run.selection.script),
   };
 }
+
+/** A run drawn with a dot: counted at test level, not like the current run at run level (stripMarkText). */
+const flagged = (cell: HistoryCell): boolean => cell.runCounts && cell.flags.some((flag) => flag !== 'excluded');
 
 /** The glyph of a result: its shape says the status, never the colour alone. */
 function ResultGlyph({ code }: { code: ResultCode }) {
@@ -112,12 +118,12 @@ function ResultGlyph({ code }: { code: ResultCode }) {
 /** Commit, short: the first 7 characters of a hash. */
 const shortCommit = (commit: string) => commit.slice(0, 7);
 
-/** The facts of a run, as lines of text, in the selected run's details: result, attempts, where it ran, its category. */
+/** The facts of a run, as lines of text, in the selected run's details: result, attempts, where it ran, what chose its tests, its category. */
 function runFacts(cell: StripCell): string[] {
   const facts = [`Result: ${RESULT_TEXT[cell.code]}`];
   const attempts = attemptsText(cell.attempts);
   if (attempts) facts.push(attempts);
-  facts.push(`Origin: ${ORIGIN_TEXT[cell.run.origin]}`);
+  facts.push(`Origin: ${ORIGIN_TEXT[cell.run.origin]}`, `Test selection: ${cell.selection ?? 'not recorded'}`);
   if (cell.run.branch) facts.push(`Branch: ${cell.run.branch}`);
   if (cell.run.commit) facts.push(`Commit: ${shortCommit(cell.run.commit)}`);
   facts.push(`Run duration: ${formatDuration(cell.run.durationMs)}`);
@@ -276,7 +282,7 @@ function Strip({ cells, include, notes, source }: { cells: readonly StripCell[];
               'strip-cell',
               `strip-${cell.code === '-' ? 'none' : cell.code}`,
               cell.runCounts ? '' : 'strip-excluded',
-              cell.runCounts && cell.flags.some((flag) => flag !== 'excluded') ? 'strip-flagged' : '',
+              flagged(cell) ? 'strip-flagged' : '',
               cell.current ? 'strip-current' : '',
             ];
             return (
@@ -307,6 +313,7 @@ function Strip({ cells, include, notes, source }: { cells: readonly StripCell[];
           </p>
         )}
       </div>
+      {cells.some(flagged) && <p class="history-note">{stripMarkText(include)}</p>}
       {shown && selected !== null && <SelectedRun cell={shown} date={dates[selected] ?? ''} include={include} notes={notes} source={source} onClose={close} />}
     </div>
   );
@@ -373,7 +380,13 @@ export function TestHistory({ history, report, test }: { history: ReportHistory;
   const { analysis } = history;
   const block = analysis.history;
   const cells = useMemo(
-    () => (row === undefined || block.runs.length === 0 ? [] : [...testCells(block, history.index, row).map((cell) => ({ ...cell, current: false })), currentCell(report, test, history, block.runs.length)]),
+    () =>
+      row === undefined || block.runs.length === 0
+        ? []
+        : [
+            ...testCells(block, history.index, row).map((cell) => ({ ...cell, current: false, selection: selectionText(runSelection(block, cell.run), cell.run.script) })),
+            currentCell(report, test, history, block.runs.length),
+          ],
     [test, history],
   );
   if (row === undefined) return null;
