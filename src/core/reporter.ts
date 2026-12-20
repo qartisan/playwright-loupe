@@ -15,7 +15,7 @@ import { notesByRun, notesPath, readNotes, type NotesRead } from './history/note
 import { createReplay, readHistory, windowOfStream, type HistoryRead } from './history/read.js';
 import { maskedExcludeReason, recordRun, reportIdentity, runIdentity, skipReason, type RecordContext } from './history/record.js';
 import { effectiveRetries } from './history/retries.js';
-import { LOCAL_GIT_TIMEOUT_MS, readLocalGit, type LocalGit } from './git.js';
+import { LOCAL_GIT_TIMEOUT_MS, readLocalDirty, readLocalGit, runOutputs, type LocalGit } from './git.js';
 import { injectData, injectHistory, injectSettings, type RendererSettings } from './inject.js';
 import { detectGit } from './metadata.js';
 import { secretValues } from './redact.js';
@@ -47,7 +47,8 @@ export class LoupeReporter implements Reporter {
   private readonly listed: boolean;
   /** Directory of the Playwright config (of the merge config under `merge-reports`). */
   private readonly configDir: string | null;
-  private localGit: Promise<LocalGit> | null = null;
+  /** The local read: commit, branch and remote, then whether the tree had uncommitted changes. */
+  private localGit: Promise<LocalGit & { dirty: boolean | null }> | null = null;
   private readonly runErrors: Array<{ error: TestError; project: string | null }> = [];
   private config: FullConfig | undefined;
   private suite: Suite | undefined;
@@ -97,11 +98,12 @@ export class LoupeReporter implements Reporter {
     }
     // One batch of read-only git commands per run, started now and awaited in onEnd.
     if (this.loupeConfig.git.local) {
-      this.localGit = readLocalGit({
-        cwd: this.projectDir(config),
-        env: process.env,
-        timeoutMs: LOCAL_GIT_TIMEOUT_MS,
-      });
+      const options = { cwd: this.projectDir(config), env: process.env, timeoutMs: LOCAL_GIT_TIMEOUT_MS };
+      const read = readLocalGit(options);
+      // Then the uncommitted changes, synchronously: Playwright starts no worker before onBegin returns, so a file a
+      // test writes never counts. Never under merge-reports: this machine's tree is not the tree of the shards.
+      const dirty = this.merged ? null : readLocalDirty({ ...options, outputs: this.runOutputs(config) });
+      this.localGit = read.then((git) => ({ ...git, dirty }));
     }
     // The window is read while the tests run. Under --list nothing is recorded or shown.
     const readsHistory = this.loupeConfig.history.enabled && !this.listed;
@@ -155,6 +157,23 @@ export class LoupeReporter implements Reporter {
 
   private readStream(context: RecordContext, stream: string): Promise<HistoryRead> {
     return readHistory(context.history.dir, stream, createReplay(context.redact, context.home));
+  }
+
+  /** What the run writes, never a change of the tree. Never throws: an output it cannot name stays a change. */
+  private runOutputs(config: FullConfig): string[] {
+    try {
+      return runOutputs({
+        projectOutputDirs: config.projects.map((project) => project.outputDir),
+        outputFolder: this.loupeConfig.outputFolder,
+        historyDir: this.loupeConfig.history.dir,
+        reporters: config.reporter,
+        configDir: this.projectDir(config),
+        cwd: process.cwd(),
+        env: process.env,
+      });
+    } catch {
+      return [this.loupeConfig.outputFolder, this.loupeConfig.history.dir];
+    }
   }
 
   private projectDir(config: FullConfig): string {

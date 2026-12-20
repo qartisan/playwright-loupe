@@ -90,7 +90,8 @@ function githubRemote(env: Env): string | null {
 
 /** What `readLocalGit()` found, and whether the report is written by `merge-reports`. */
 export interface LocalGitSource {
-  git: { commit: string | null; branch: string | null; remote: string | null };
+  /** `dirty` comes from `readLocalDirty()`, read at the start of the run; null when it was not read. */
+  git: { commit: string | null; branch: string | null; remote: string | null; dirty: boolean | null };
   merged: boolean;
 }
 
@@ -111,7 +112,9 @@ function isLocalHead(commit: string, localHead: string): boolean {
  * Each field is filled independently, with two guards on local values: the
  * local commit is only used when the run is not merged (`merge-reports` may run
  * on another machine or checkout), and the local branch and remote only when
- * the local `HEAD` is the commit of the report.
+ * the local `HEAD` is the commit of the report. Whether the tree had uncommitted changes (`dirty`) comes from the
+ * local read only, and only when the local `HEAD` is the commit of the report and the run is not merged (the tree
+ * of the machine that merges is not the tree of the shards): null otherwise.
  */
 export function detectGit(metadata: Readonly<Record<string, unknown>>, env: Env, local?: LocalGitSource): Run['git'] {
   const gitCommit = record(metadata['gitCommit']);
@@ -154,7 +157,7 @@ export function detectGit(metadata: Readonly<Record<string, unknown>>, env: Env,
     env['BITBUCKET_GIT_HTTP_ORIGIN'],
     env['BUILDKITE_REPO'],
   );
-  if (!local) return { commit, branch, remote: remote === null ? null : sanitizeRemote(remote) };
+  if (!local) return { commit, branch, remote: remote === null ? null : sanitizeRemote(remote), dirty: null };
 
   const localHead = local.git.commit;
   const finalCommit = commit ?? (local.merged ? null : localHead);
@@ -164,6 +167,7 @@ export function detectGit(metadata: Readonly<Record<string, unknown>>, env: Env,
     commit: finalCommit,
     branch: branch ?? (atLocalHead ? local.git.branch : null),
     remote: finalRemote === null ? null : sanitizeRemote(finalRemote),
+    dirty: atLocalHead && !local.merged ? local.git.dirty : null,
   };
 }
 

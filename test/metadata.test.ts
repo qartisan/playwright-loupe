@@ -39,7 +39,7 @@ describe('detectCi', () => {
 
 describe('detectGit', () => {
   it('is all null when nothing is known', () => {
-    expect(detectGit({}, {})).toEqual({ commit: null, branch: null, remote: null });
+    expect(detectGit({}, {})).toEqual({ commit: null, branch: null, remote: null, dirty: null });
   });
 
   it("prefers Playwright's captured git info", () => {
@@ -48,12 +48,13 @@ describe('detectGit', () => {
       commit: 'pw-sha',
       branch: 'feature/x',
       remote: 'https://github.com/qartisan/playwright-loupe',
+      dirty: null,
     });
   });
 
   it("uses Playwright's CI info when there is no commit info", () => {
     const metadata = { ci: { commitHash: 'ci-sha', branch: 'release' } };
-    expect(detectGit(metadata, {})).toEqual({ commit: 'ci-sha', branch: 'release', remote: null });
+    expect(detectGit(metadata, {})).toEqual({ commit: 'ci-sha', branch: 'release', remote: null, dirty: null });
   });
 
   it('ignores a detached HEAD branch name', () => {
@@ -66,6 +67,7 @@ describe('detectGit', () => {
       commit: 'env-sha',
       branch: 'main',
       remote: 'https://github.com/qartisan/playwright-loupe',
+      dirty: null,
     });
   });
 
@@ -80,7 +82,7 @@ describe('detectGit', () => {
   });
 
   it('falls back to GitLab CI variables', () => {
-    expect(detectGit({}, GITLAB)).toEqual({ commit: 'gl-sha', branch: 'develop', remote: 'https://gitlab.com/group/project' });
+    expect(detectGit({}, GITLAB)).toEqual({ commit: 'gl-sha', branch: 'develop', remote: 'https://gitlab.com/group/project', dirty: null });
   });
 
   it('uses the merge request source branch on GitLab', () => {
@@ -93,6 +95,7 @@ describe('detectGit', () => {
       commit: null,
       branch: null,
       remote: null,
+      dirty: null,
     });
   });
 
@@ -105,15 +108,16 @@ describe('detectGit', () => {
 
 describe('detectGit: local repository', () => {
   const HEAD = '4fe7a5e1c2d3b4a5968778695a4b3c2d1e0f9a8b';
-  const LOCAL = { commit: HEAD, branch: 'feature/local', remote: 'git@github.com:org/repo.git' };
-  const local = (merged = false, git: typeof LOCAL | { commit: null; branch: null; remote: null } = LOCAL) => ({ git, merged });
+  const LOCAL = { commit: HEAD, branch: 'feature/local', remote: 'git@github.com:org/repo.git', dirty: true };
+  type Local = { commit: string | null; branch: string | null; remote: string | null; dirty: boolean | null };
+  const local = (merged = false, git: Local = LOCAL) => ({ git, merged });
 
   it('fills every field from the local repository when nothing else is known', () => {
     expect(detectGit({}, {}, local())).toEqual(LOCAL);
   });
 
   it('keeps every CI value over the local ones', () => {
-    expect(detectGit({}, GITLAB, local())).toEqual({ commit: 'gl-sha', branch: 'develop', remote: 'https://gitlab.com/group/project' });
+    expect(detectGit({}, GITLAB, local())).toEqual({ commit: 'gl-sha', branch: 'develop', remote: 'https://gitlab.com/group/project', dirty: null });
   });
 
   it("keeps Playwright's captured info over the local ones", () => {
@@ -138,6 +142,7 @@ describe('detectGit: local repository', () => {
       commit: 'ffffffffffffffffffffffffffffffffffffffff',
       branch: null,
       remote: null,
+      dirty: null,
     });
   });
 
@@ -147,18 +152,36 @@ describe('detectGit: local repository', () => {
   });
 
   it('never takes the local commit under merge-reports', () => {
-    expect(detectGit({}, {}, local(true))).toEqual({ commit: null, branch: null, remote: null });
+    expect(detectGit({}, {}, local(true))).toEqual({ commit: null, branch: null, remote: null, dirty: null });
   });
 
-  it('completes a merged report when HEAD is the commit of the shards', () => {
+  it('completes a merged report when HEAD is the commit of the shards, without its uncommitted changes', () => {
     const metadata = { gitCommit: { hash: HEAD } };
-    expect(detectGit(metadata, {}, local(true))).toEqual(LOCAL);
+    // The tree of the machine that merges is not the tree of the shards.
+    expect(detectGit(metadata, {}, local(true))).toEqual({ ...LOCAL, dirty: null });
   });
 
   it('keeps the CI values when the local read found nothing', () => {
-    const nothing = { commit: null, branch: null, remote: null };
-    expect(detectGit({}, { GIT_COMMIT: HEAD }, local(false, nothing))).toEqual({ commit: HEAD, branch: null, remote: null });
+    const nothing = { commit: null, branch: null, remote: null, dirty: null };
+    expect(detectGit({}, { GIT_COMMIT: HEAD }, local(false, nothing))).toEqual({ commit: HEAD, branch: null, remote: null, dirty: null });
     expect(detectGit({}, {}, local(false, nothing))).toEqual(nothing);
+  });
+
+  it.each([true, false, null])('takes the uncommitted changes (%s) as read, when HEAD is the commit of the report', (dirty) => {
+    expect(detectGit({}, {}, local(false, { ...LOCAL, dirty })).dirty).toBe(dirty);
+    expect(detectGit({}, { GIT_COMMIT: HEAD }, local(false, { ...LOCAL, dirty })).dirty).toBe(dirty);
+    expect(detectGit({ gitCommit: { hash: HEAD } }, {}, local(false, { ...LOCAL, dirty })).dirty).toBe(dirty);
+  });
+
+  it('says nothing of uncommitted changes when the commit of the report is not the local HEAD', () => {
+    expect(detectGit({}, { GIT_COMMIT: 'ffffffffffffffffffffffffffffffffffffffff' }, local()).dirty).toBeNull();
+    expect(detectGit({ gitCommit: { hash: 'ffffffffffffffffffffffffffffffffffffffff' } }, {}, local()).dirty).toBeNull();
+    // No commit at all: the changes would have no subject.
+    expect(detectGit({}, {}, local(false, { ...LOCAL, commit: null })).dirty).toBeNull();
+  });
+
+  it('says nothing of uncommitted changes without the local read (git.local off)', () => {
+    expect(detectGit({ gitCommit: { hash: HEAD } }, {}).dirty).toBeNull();
   });
 
   it('sanitizes a local remote that reaches it unsanitized', () => {

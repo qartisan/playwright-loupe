@@ -137,7 +137,7 @@ function report(tests: TestCase[], run: Partial<LoupeReport['run']> = {}): Loupe
       workers: 1,
       shard: null,
       environment: { name: 'staging', ci: false, ciProvider: null, os: 'linux-x64', nodeVersion: 'v24.0.0' },
-      git: { commit: 'abc', branch: 'main', remote: null },
+      git: { commit: 'abc', branch: 'main', remote: null, dirty: null },
       excluded: null,
       notes: [],
       stats: { total: tests.length, passed: 0, failed: 0, flaky: 0, skipped: 0 },

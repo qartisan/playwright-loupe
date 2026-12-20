@@ -87,6 +87,11 @@ export interface Run {
     commit: string | null;
     branch: string | null;
     remote: string | null;
+    /**
+     * Whether the working tree had uncommitted changes (modified, staged or untracked files, the run's own outputs
+     * left out) when the run started; null when Loupe cannot tell (merged run, no local read, commit not the local HEAD).
+     */
+    dirty: boolean | null;
   };
   /** Phase 2 slot: always null in v1. */
   excluded: { reason: string } | null;

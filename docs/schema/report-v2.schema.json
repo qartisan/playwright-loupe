@@ -158,11 +158,15 @@
         "git": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["commit", "branch", "remote"],
+          "required": ["commit", "branch", "remote", "dirty"],
           "properties": {
             "commit": { "$ref": "#/$defs/NullableString" },
             "branch": { "$ref": "#/$defs/NullableString" },
-            "remote": { "$ref": "#/$defs/NullableString" }
+            "remote": { "$ref": "#/$defs/NullableString" },
+            "dirty": {
+              "description": "Whether the working tree had uncommitted changes when the run started; null when unknown.",
+              "type": ["boolean", "null"]
+            }
           }
         },
         "excluded": {

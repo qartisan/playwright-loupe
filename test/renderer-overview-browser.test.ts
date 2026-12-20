@@ -66,7 +66,7 @@ describe('header and run details in a browser (file://)', { timeout: 60_000 }, (
     assertBuilt();
     workDir = mkdtempSync(path.join(tmpdir(), 'loupe-overview-'));
     report = JSON.parse(readFileSync(SAMPLE, 'utf8')) as LoupeReport;
-    report.run.git = { commit: COMMIT, branch: 'feature/media-viewers', remote: 'https://github.com/qartisan/playwright-loupe' };
+    report.run.git = { commit: COMMIT, branch: 'feature/media-viewers', remote: 'https://github.com/qartisan/playwright-loupe', dirty: null };
     report.run.environment = { ...report.run.environment, name: 'staging', ci: true, ciProvider: 'github-actions' };
     report.run.shard = { current: 2, total: 4 };
     urls['short'] = writeReport('short', report, 'Sample run');
@@ -233,7 +233,7 @@ describe('header and run details in a browser (file://)', { timeout: 60_000 }, (
   it('hides empty fields, and a group without any field', async () => {
     const bare = {
       ...report,
-      run: { ...report.run, scope: 'full', scopeReasons: [], shard: null, git: { commit: null, branch: null, remote: null }, environment: { ...report.run.environment, ci: false, ciProvider: null } },
+      run: { ...report.run, scope: 'full', scopeReasons: [], shard: null, git: { commit: null, branch: null, remote: null, dirty: null }, environment: { ...report.run.environment, ci: false, ciProvider: null } },
     } as LoupeReport;
     const { page } = await open(writeReport('bare', bare, 'Bare run'));
     const card = page.getByRole('region', { name: 'Run details' });

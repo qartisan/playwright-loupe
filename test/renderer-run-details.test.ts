@@ -17,7 +17,7 @@ function report(run: Partial<LoupeReport['run']> = {}, version = '0.1.0'): RunPa
       workers: 4,
       shard: null,
       environment: { name: 'staging', ci: false, ciProvider: null, os: 'linux-x64', nodeVersion: 'v22.12.0' },
-      git: { commit: null, branch: null, remote: null },
+      git: { commit: null, branch: null, remote: null, dirty: null },
       selection: PLAIN_SELECTION,
       ...run,
     } as LoupeReport['run'],
@@ -39,7 +39,7 @@ const PLAIN_ROWS = [
 describe('runDetails', () => {
   it('groups the fields in Run, Code, Environment and Test selection, each in order, the commit short with its full hash', () => {
     const part = report({
-      git: { commit: '4fe7a5e1c2d3b4a5968778695a4b3c2d1e0f9a8b', branch: 'main', remote: 'https://github.com/o/r' },
+      git: { commit: '4fe7a5e1c2d3b4a5968778695a4b3c2d1e0f9a8b', branch: 'main', remote: 'https://github.com/o/r', dirty: null },
       environment: { name: 'staging', ci: true, ciProvider: 'github-actions', os: 'linux-x64', nodeVersion: 'v22.12.0' },
       shard: { current: 2, total: 4 },
     });
@@ -55,7 +55,7 @@ describe('runDetails', () => {
     const part = report(
       {
         playwrightVersion: '',
-        git: { commit: null, branch: '  ', remote: null },
+        git: { commit: null, branch: '  ', remote: null, dirty: null },
         environment: { name: null, ci: false, ciProvider: null, os: '', nodeVersion: '' },
       },
       '',
@@ -80,7 +80,7 @@ describe('runDetails', () => {
   });
 
   it('keeps a group with a single field', () => {
-    const part = report({ git: { commit: null, branch: 'main', remote: null } });
+    const part = report({ git: { commit: null, branch: 'main', remote: null, dirty: null } });
     expect(groups(part)[1]).toEqual(['Code', [['Branch', 'main']]]);
   });
 });

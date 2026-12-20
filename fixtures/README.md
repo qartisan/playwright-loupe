@@ -98,7 +98,7 @@ Every Playwright run in a test goes through `test/helpers/runs.ts`:
 
 ## Git
 
-`git.config.ts` runs `git/`, a single passing browserless test, for the sources of `run.git` (see `test/git.integration.test.ts`). Playwright's own capture is off unless `LOUPE_FIXTURE_CAPTURE_GIT=commit`, even on CI; `LOUPE_FIXTURE_GIT_COMMIT` puts a commit hash in the metadata, as `metadata.gitCommit`. The test empties the CI variables, so the values come from the metadata or from this repository.
+`git.config.ts` runs `git/`, a single passing browserless test, for the sources of `run.git` (see `test/git.integration.test.ts`). Playwright's own capture is off unless `LOUPE_FIXTURE_CAPTURE_GIT=commit` (or `=diff`, commit and diff), even on CI; `LOUPE_FIXTURE_GIT_COMMIT` puts a commit hash in the metadata, as `metadata.gitCommit`. The test empties the CI variables, so the values come from the metadata or from this repository, or from a scratch repository the test points git at (`GIT_DIR`, `GIT_WORK_TREE`) for `run.git.dirty`. With `LOUPE_FIXTURE_WRITE_FILE`, the test writes that file during the run (a file a test writes must never make the run dirty); with `LOUPE_FIXTURE_METADATA_DUMP`, `metadata-dump-reporter.mjs` writes Playwright's metadata to that file, a positive control of the leak canary (`test/leak.integration.test.ts`).
 
 ## Renderer sample
 

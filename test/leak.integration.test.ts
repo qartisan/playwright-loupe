@@ -1,4 +1,6 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
@@ -12,7 +14,8 @@ import { MIN_PLAYWRIGHT_TRACE_VIEWER, isBelow } from '../src/core/support.js';
 import { OUTPUT_LIMIT } from '../src/core/output.js';
 import { GENERIC_HOMES, createPathRewriter } from '../src/core/paths.js';
 import { REPORT_WRITTEN, ROOT, assertBuilt, readCapture } from './helpers/fixtures.js';
-import { playwright } from './helpers/runs.js';
+import { freshFolder, playwright } from './helpers/runs.js';
+import { ISOLATED_GIT, NO_CI } from './helpers/git.js';
 import { readRunFile } from './helpers/history.js';
 
 /**
@@ -538,6 +541,102 @@ describe('the leak canary with notes', () => {
     expect(found(readFileSync(path.join(invalid, 'index.html'), 'utf8'))).toEqual([]);
     // Positive control: the file next to that error holds them all.
     expect(found(readFileSync(notesFile, 'utf8'))).toEqual(VALUES);
+  });
+});
+
+/**
+ * The canary with uncommitted changes (`run.git.dirty`): a dirty scratch repository, with a secret in a modified
+ * file and canary names on an untracked file, a staged file and an untracked folder. Playwright's own capture is on
+ * (`captureGitInfo: { diff: true }`), so its `metadata.gitDiff` holds the secret, within Loupe's reach. The report
+ * says only that the tree is dirty: no name, path or change reaches the report folder, the history (run files
+ * decompressed, the embedded block) or the terminal. Three positive controls: the read saw the dirty tree, the
+ * secret was in the metadata (a reporter writes it to a control file), and the names are in git's own output (the
+ * test writes it to another one), both found by the same search.
+ */
+describe('the leak canary with uncommitted changes', () => {
+  const SECRET = 'loupe-dirty-secret-5c1e9a07';
+  const NAMES = {
+    modified: 'loupe-dirty-modified-3b8f.txt',
+    untracked: 'loupe-dirty-untracked-91d2.txt',
+    staged: 'loupe-dirty-staged-4e6a.txt',
+    folder: 'loupe-dirty-folder-c07b',
+  };
+  const NEEDLES = [SECRET, ...Object.values(NAMES)];
+  let work: string;
+  let result: ReturnType<typeof playwright>;
+  let report: LoupeReport;
+  let history: string;
+  let dump: string;
+  let status: string;
+
+  /** Every file under `folder`, as text: gzipped files decompressed, so a run file cannot hide a leak. */
+  function files(folder: string): Array<{ file: string; text: string }> {
+    if (!existsSync(folder)) return [];
+    return readdirSync(folder, { recursive: true, encoding: 'utf8' })
+      .map((name) => path.join(folder, name))
+      .filter((file) => statSync(file).isFile())
+      .map((file) => {
+        const bytes = readFileSync(file);
+        return { file, text: (file.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString('utf8') };
+      });
+  }
+  /** The needles found in a text, raw or JSON-escaped, and in the file's own name. */
+  const found = (file: string, text: string): string[] => NEEDLES.filter((needle) => text.includes(needle) || text.includes(JSON.stringify(needle).slice(1, -1)) || file.includes(needle));
+
+  beforeAll(() => {
+    assertBuilt();
+    work = freshFolder('dirty-canary');
+    const repo = path.join(work, 'repo');
+    mkdirSync(repo, { recursive: true });
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=Loupe Test', '-c', 'user.email=test@example.com', ...args], { cwd: repo, env: { ...process.env, ...ISOLATED_GIT }, encoding: 'utf8' });
+    git('init', '--quiet', '--initial-branch=main');
+    writeFileSync(path.join(repo, NAMES.modified), 'first line\n');
+    git('add', '.');
+    git('commit', '--quiet', '-m', 'first');
+    writeFileSync(path.join(repo, NAMES.modified), `first line\n${SECRET}\n`);
+    writeFileSync(path.join(repo, NAMES.untracked), 'x\n');
+    writeFileSync(path.join(repo, NAMES.staged), 'x\n');
+    git('add', NAMES.staged);
+    mkdirSync(path.join(repo, NAMES.folder));
+    writeFileSync(path.join(repo, NAMES.folder, 'inner.txt'), 'x\n');
+    // Control 3: git's own view of the tree, every name in it.
+    status = path.join(work, 'git-status.txt');
+    writeFileSync(status, git('status', '--porcelain', '--untracked-files=all'));
+
+    history = path.join(work, 'loupe-history');
+    dump = path.join(work, 'metadata.json');
+    result = playwright(['test', '--config', 'fixtures/git.config.ts'], {
+      ...NO_CI,
+      ...ISOLATED_GIT,
+      GIT_DIR: path.join(repo, '.git'),
+      GIT_WORK_TREE: repo,
+      LOUPE_FIXTURE_CAPTURE_GIT: 'diff',
+      LOUPE_FIXTURE_METADATA_DUMP: dump,
+      LOUPE_HISTORY: 'on',
+      LOUPE_HISTORY_DIR: history,
+    });
+    report = result.readReport();
+  }, 120_000);
+
+  it('sees the dirty tree (positive control)', () => {
+    expect(result.status, result.output).toBe(0);
+    expect(report.run.git.dirty).toBe(true);
+    expect(files(path.join(history, 'runs')), result.output).toHaveLength(1);
+  });
+
+  it("had the secret within reach, in Playwright's metadata, and the names in git's output (positive controls)", () => {
+    const metadata = readFileSync(dump, 'utf8');
+    expect((JSON.parse(metadata) as { gitDiff?: string }).gitDiff).toContain(SECRET);
+    expect(found(dump, metadata)).toContain(SECRET);
+    expect(found(status, readFileSync(status, 'utf8')).sort()).toEqual(Object.values(NAMES).sort());
+  });
+
+  it('writes no secret, file name or folder name of the tree, in any file or in its output', () => {
+    const written = [...files(result.report), ...files(history)];
+    expect(written.map(({ file }) => path.basename(file))).toEqual(expect.arrayContaining(['report.json', 'index.html']));
+    expect(written.flatMap(({ file, text }) => found(file, text).map((needle) => `${needle} in ${file}`))).toEqual([]);
+    expect(found('', result.output)).toEqual([]);
   });
 });
 

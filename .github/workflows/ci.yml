@@ -69,9 +69,11 @@ jobs:
   # Run history on Windows, where renames and removals meet file locks and home
   # directories take their Windows forms: the history tests (every
   # test/history* file; history-windows-locks.test.ts holds files the way an
-  # antivirus does, which only Windows does), the leak canary, and the golden
+  # antivirus does, which only Windows does), the leak canary, the golden
   # selection ids, which must be those of Linux (its log says which tests a
-  # file filter written with \ or / selected). All browserless suites: nothing
+  # file filter written with \ or / selected), and the sources of run.git,
+  # whose read of uncommitted changes passes Windows paths to git as
+  # pathspecs. All browserless suites: nothing
   # here needs a browser, so none is installed.
   # A release gate, like the jobs above (docs/releasing.md).
   history-windows:
@@ -91,8 +93,8 @@ jobs:
 
       - run: npm run build
 
-      - name: History, leak canary and golden selection tests
-        run: npx vitest run test/history test/leak.integration.test.ts test/selection-golden.integration.test.ts
+      - name: History, leak canary, golden selection and git tests
+        run: npx vitest run test/history test/leak.integration.test.ts test/selection-golden.integration.test.ts test/git.integration.test.ts
 
   # The demo suite behind the live demo report (demo/README.md): checks on
   # every push that it still fails exactly as intended. No deployment here.

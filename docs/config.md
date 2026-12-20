@@ -73,7 +73,7 @@ Merging is done key by key for nested objects (`categories`, `dimensions`, `scre
 | `redact.mode` | `'extend' \| 'replace'` | `'extend'` | `replace`: only `redact.patterns`; `[]` turns name-based redaction off. |
 | `redact.env` | `string[]` | `[]` | Names of environment variables whose values are redacted everywhere. `LOUPE_REDACT_ENV` adds to it. |
 | `traceViewer` | `'off' \| 'bundled'` | `'off'` | `bundled` copies the Trace Viewer of your Playwright (1.61 or later) into `trace-viewer/` in the report folder, when the run has at least one trace. `LOUPE_TRACE_VIEWER` overrides it. See [Trace viewer](#trace-viewer). |
-| `git.local` | `boolean` | `true` | Read commit, branch and remote from the local repository when Playwright's metadata and the CI variables do not give them. `LOUPE_GIT_LOCAL` overrides it. See [Git information](#git-information). |
+| `git.local` | `boolean` | `true` | Read commit, branch and remote from the local repository when Playwright's metadata and the CI variables do not give them, and whether the tree had uncommitted changes. `LOUPE_GIT_LOCAL` overrides it. See [Git information](#git-information). |
 | `history` | `boolean \| object` | on | Run history. `false` turns it off. See [History](#history). |
 | `history.enabled` | `boolean` | `true` | `LOUPE_HISTORY` overrides it. |
 | `history.dir` | `string` | `'loupe-history'` | History folder, relative to the Playwright config file's directory. Never inside `outputFolder`, nor containing it. `LOUPE_HISTORY_DIR` overrides it. |
@@ -210,7 +210,7 @@ The same value is then redacted where Playwright repeats it in that attempt: the
 
 `run.git` (commit, branch, remote) comes from three sources, in this order, each field on its own: Playwright's metadata (`captureGitInfo`), then CI variables, then the local repository, read by Loupe itself. The details, including how `merge-reports` is handled, are in [Git and CI detection](schema/v2.md#git-and-ci-detection).
 
-Loupe's own read runs three read-only git commands once per run, from the directory of the Playwright config. It never fetches, writes or takes a lock, and fails silently: outside a repository, without git, or after 2 seconds, the value stays `null`. Only the commit hash, the branch name and the `origin` remote URL, without credentials, are read; never the commit message, the author's name or e-mail.
+Loupe's own read runs three read-only git commands once per run, from the directory of the Playwright config, then a `git status` at the start of the run for [`run.git.dirty`](schema/v2.md#uncommitted-changes) (whether the tree had uncommitted changes). It never fetches, writes or takes a lock, and fails silently: outside a repository, without git, or after 2 seconds, the value stays `null`. Only the commit hash, the branch name and the `origin` remote URL, without credentials, are read, and whether `git status` printed anything; never the commit message, the author's name or e-mail, a file name or a change.
 
 ```ts
 git: { local: false },

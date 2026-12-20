@@ -214,7 +214,7 @@ export function cascadeReport(): LoupeReport {
       workers: 4,
       shard: null,
       environment: { name: 'staging', ci: true, ciProvider: null, os: 'linux-x64', nodeVersion: 'v24.0.0' },
-      git: { commit: null, branch: null, remote: null },
+      git: { commit: null, branch: null, remote: null, dirty: null },
       excluded: null,
       notes: [],
       stats,

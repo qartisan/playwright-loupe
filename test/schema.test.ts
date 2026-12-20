@@ -187,7 +187,7 @@ const fullReport = {
     workers: 4,
     shard: { current: 1, total: 2 },
     environment: { name: 'staging', ci: true, ciProvider: 'github-actions', os: 'linux-x64', nodeVersion: 'v22.0.0' },
-    git: { commit: 'abc123', branch: 'main', remote: 'https://github.com/qartisan/playwright-loupe' },
+    git: { commit: 'abc123', branch: 'main', remote: 'https://github.com/qartisan/playwright-loupe', dirty: null },
     excluded: { reason: 'infrastructure outage' },
     notes: [
       { createdAt: '2026-10-12T11:00:00Z', author: 'qa', text: 'Known outage', testId: null },
@@ -230,7 +230,7 @@ const minimalReport = {
       script: null,
     },
     environment: { name: null, ci: false, ciProvider: null, os: 'darwin-arm64', nodeVersion: 'v24.0.0' },
-    git: { commit: null, branch: null, remote: null },
+    git: { commit: null, branch: null, remote: null, dirty: null },
     excluded: null,
     notes: [],
     errors: [],
