@@ -258,7 +258,7 @@ A failing test's state also shows in its header, right after its status, as the 
 
 - a heading, "Selected run, {date}", with "(this run)" for the current run;
 - its actions, right after the heading: "Copy exclusion for this run" ([below](#copying-an-exclusion-from-the-report)), then Close, last;
-- the facts: the date, the result and attempts, the origin, the test selection ("Test selection: npm script regression · app, webhooks · grep @regression", "full run", or "not recorded"), the branch and commit when known, the run's duration (a test's own duration in a past run is not kept), the category;
+- the facts: the date, the result and attempts, the origin, the test selection ("Test selection: npm script regression · app, webhooks · grep @regression", "full run", or "not recorded"), the branch and commit when known, whether the run had uncommitted changes ("yes", "no" or "unknown", with the commit), the run's duration (a test's own duration in a past run is not kept), the category;
 - how the run is used, with its reasons and their sources: "Excluded run (staging restored, from loupe.notes.json): not used in this test's history";
 - its note, "Note: …", as plain text;
 - for a failure, the extract of its first error, shown whole, with no inner scroll: its first lines, about 300 characters. An extract shorter than its message ends with an ellipsis on a line of its own and the line "Only the start of the error is kept." (not for a run recorded before Loupe flagged cut extracts). Without an extract, one line says why: another signature version, an error beyond the extracts the report keeps, or a run whose errors the report left out to stay small ([Size](#size)). For the current run, the line says its errors are in the attempts below.

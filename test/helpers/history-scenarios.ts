@@ -160,7 +160,8 @@ function pastRuns(report: LoupeReport, { pattern, run: meta = () => ({}), signat
         stream,
         stats,
         projects: report.projects.map((project) => ({ name: project.name, retries: project.retries })),
-        git: { commit: `${(0xabc1230 + run).toString(16)}0000000000000000000000000000000000`.slice(0, 40), branch: 'main' },
+        // Uncommitted changes in turn: yes, no, then a run file that does not say (unknown).
+        git: { commit: `${(0xabc1230 + run).toString(16)}0000000000000000000000000000000000`.slice(0, 40), branch: 'main', ...(run % 3 === 2 ? {} : { dirty: run % 3 === 0 }) },
         selection: PLAIN,
         ...meta(run),
       },

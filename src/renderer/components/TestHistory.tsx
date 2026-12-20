@@ -27,6 +27,7 @@ import {
   type ReportHistory,
 } from '../history.js';
 import { selectionText } from '../selection.js';
+import { dirtyText } from '../runDetails.js';
 import { CopyButton } from './CopyButton.js';
 import { HistoryNotice } from './HistoryNotice.js';
 import { HistoryStateIcon } from './icons.js';
@@ -71,6 +72,7 @@ function currentCell(report: LoupeReport, test: TestCase, history: ReportHistory
     ...(block.current.note !== undefined ? { note: block.current.note } : {}),
     commit: report.run.git.commit,
     branch: report.run.git.branch,
+    ...(report.run.git.dirty === null ? {} : { dirty: report.run.git.dirty }),
     stats: report.run.stats,
     projects: report.projects.map((project) => [project.name, project.retries]),
     sameSignatures: true,
@@ -125,7 +127,8 @@ function runFacts(cell: StripCell): string[] {
   if (attempts) facts.push(attempts);
   facts.push(`Origin: ${ORIGIN_TEXT[cell.run.origin]}`, `Test selection: ${cell.selection ?? 'not recorded'}`);
   if (cell.run.branch) facts.push(`Branch: ${cell.run.branch}`);
-  if (cell.run.commit) facts.push(`Commit: ${shortCommit(cell.run.commit)}`);
+  // The uncommitted changes are about the commit: shown only with it, "unknown" when the run did not say.
+  if (cell.run.commit) facts.push(`Commit: ${shortCommit(cell.run.commit)}`, `Uncommitted changes: ${dirtyText(cell.run.dirty)}`);
   facts.push(`Run duration: ${formatDuration(cell.run.durationMs)}`);
   if (cell.failure?.category) facts.push(`Category: ${cell.failure.category}`);
   return facts;

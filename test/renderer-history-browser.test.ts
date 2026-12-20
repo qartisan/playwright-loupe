@@ -1001,6 +1001,29 @@ describe('history on the Overview and in the filters (file://)', { timeout: 60_0
       await page.close();
     });
 
+    it('says whether a run had uncommitted changes, right after its commit, in words: yes, no or unknown', async () => {
+      const { history } = historyScenario('normal', sample);
+      const index = loadHistory(JSON.stringify(history), historyScenario('normal', sample).report)?.index;
+      if (!history || !index) throw new Error('no history');
+      const strip = testCells(history, index, failingIndex);
+      const page = await open('normal', testHash(failing));
+      const seen = new Set<string>();
+      for (const [column, cell] of strip.entries()) {
+        if (!cell.run.commit) continue;
+        await select(page, column);
+        const facts = await region(page).locator('.run-selected-facts li').allTextContents();
+        const expected = `Uncommitted changes: ${cell.run.dirty === true ? 'yes' : cell.run.dirty === false ? 'no' : 'unknown'}`;
+        expect(facts[facts.findIndex((fact) => fact.startsWith('Commit: ')) + 1]).toBe(expected);
+        seen.add(expected);
+      }
+      // The scenario has the three: run files saying yes, no, and nothing.
+      expect([...seen].sort()).toEqual(['Uncommitted changes: no', 'Uncommitted changes: unknown', 'Uncommitted changes: yes']);
+      // The current run (the last cell, after the window) has no commit in the scenario: no fact about its changes.
+      await select(page, strip.length);
+      expect((await region(page).locator('.run-selected-facts li').allTextContents()).some((fact) => fact.startsWith('Uncommitted changes'))).toBe(false);
+      await page.close();
+    });
+
     it.each([1280, 320])('the tallest details at %ipx: every text whole, the extract without scroll or maximum height', async (width) => {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       await page.goto(`${urls.tallest}${testHash(failing)}`);

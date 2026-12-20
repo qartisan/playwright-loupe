@@ -54,7 +54,7 @@ const TRIMMED_FAILING = (JSON.parse(readFileSync(SAMPLE, 'utf8')) as LoupeReport
 /** The oldest failed run of a strip: in the trimmed scenario, a run whose errors were left out. */
 const oldestFailed = (page: Page) => page.locator('.strip-cell[aria-label*=", failed"]').first().click();
 
-type PlainDataset = 'sample' | 'cascade' | 'noPoints' | 'tiles' | 'many' | 'missingMedia' | 'longCommand' | 'tooLongCommand' | 'traceViewer' | 'longSelection' | 'unknownSelection';
+type PlainDataset = 'sample' | 'cascade' | 'noPoints' | 'tiles' | 'many' | 'missingMedia' | 'longCommand' | 'tooLongCommand' | 'traceViewer' | 'longSelection' | 'unknownSelection' | 'uncommitted';
 
 /** The sample with an embedded run history, one dataset per dev scenario used (test/helpers/history-scenarios.ts). */
 const HISTORY_DATASETS = {
@@ -253,6 +253,13 @@ const MATRIX: State[] = [
   ['selection: test at 320px, a run of another selection selected', 'historyTwoSelections', `#/test/${FAILING}`, { width: 320, arrange: click('.strip-flagged'), reached: '.run-selected' }],
   ['forced colours: selection, the long pill and run details', 'longSelection', '#/run-details', { forcedColors: true, reached: '.run-details-selection' }],
   ['forced colours: selection, a run of another selection selected', 'historyTwoSelections', `#/test/${FAILING}`, { forcedColors: true, arrange: click('.strip-flagged'), reached: '.run-selected' }],
+  // Uncommitted changes: the Code group of Run details, and the facts of a selected run, yes, no and unknown.
+  ['git: run details, a commit with uncommitted changes', 'uncommitted', '#/run-details', { reached: '.run-details dd:text-is("yes")' }],
+  ['git: run details at 320px, a commit with uncommitted changes', 'uncommitted', '#/run-details', { width: 320, reached: '.run-details dd:text-is("yes")' }],
+  ['git: test, a run with uncommitted changes selected', 'history', `#/test/${FAILING}`, { arrange: runCell('dev-local-3'), reached: '.run-selected-facts li:text-is("Uncommitted changes: yes")' }],
+  ['git: test, a run without uncommitted changes selected', 'history', `#/test/${FAILING}`, { arrange: runCell('dev-local-4'), reached: '.run-selected-facts li:text-is("Uncommitted changes: no")' }],
+  ['git: test, a run that did not say selected', 'history', `#/test/${FAILING}`, { arrange: runCell('dev-local-8'), reached: '.run-selected-facts li:text-is("Uncommitted changes: unknown")' }],
+  ['forced colours: git, run details, a commit with uncommitted changes', 'uncommitted', '#/run-details', { forcedColors: true, reached: '.run-details dd:text-is("yes")' }],
 ];
 
 /** A file at each attachment path of `report` that a viewer shows: PNGs and a recorded video. */
@@ -297,6 +304,11 @@ function variants(sample: LoupeReport): Record<PlainDataset, LoupeReport> {
     // The sample, its settings saying the trace viewer was copied.
     traceViewer: sample,
     cascade: cascadeReport(),
+    // A commit, its branch and remote, with uncommitted changes: the whole Code group of Run details.
+    uncommitted: {
+      ...sample,
+      run: { ...sample.run, git: { commit: '4fe7a5e1c2d3b4a5968778695a4b3c2d1e0f9a8b', branch: 'feature/checkout', remote: 'https://github.com/qartisan/playwright-loupe', dirty: true } },
+    },
     // A selection that could not be read: the scope row of Run details.
     unknownSelection: {
       ...sample,

@@ -4,7 +4,8 @@ import { scopeReasonLabel, selectionRows } from './selection.js';
 /**
  * The Overview's Run details: run metadata from `run` and `generator`, as
  * label / value rows in four groups (Run, Code, Environment, Test selection). Empty values
- * are left out, never shown as "null" or "unknown". Pure functions, no DOM:
+ * are left out, never shown as "null" or "unknown", but for the uncommitted changes of a
+ * known commit, which say "unknown" when Loupe could not tell. Pure functions, no DOM:
  * unit-tested in Node.
  */
 
@@ -51,6 +52,14 @@ export function shardText(shard: LoupeReport['run']['shard']): string | null {
   return shard ? `${shard.current} of ${shard.total}` : null;
 }
 
+/**
+ * Whether a run's working tree had uncommitted changes, in words, the same in Run details and in a selected run:
+ * "unknown" when the report could not tell (null) or a run file did not say (absent).
+ */
+export function dirtyText(dirty: boolean | null | undefined): 'yes' | 'no' | 'unknown' {
+  return dirty === true ? 'yes' : dirty === false ? 'no' : 'unknown';
+}
+
 export interface RunDetailGroup {
   title: 'Run' | 'Code' | 'Environment' | 'Test selection';
   rows: RunDetail[];
@@ -77,6 +86,8 @@ export function runDetails(report: Pick<LoupeReport, 'run' | 'generator'>): RunD
         commit === null ? null : { label: 'Commit', value: commit.slice(0, SHORT_COMMIT_LENGTH), full: commit },
         text('Branch', run.git.branch),
         text('Repository', run.git.remote),
+        // About the commit: shown only with it.
+        commit === null ? null : { label: 'Uncommitted changes', value: dirtyText(run.git.dirty) },
       ],
     },
     {

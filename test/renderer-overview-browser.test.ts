@@ -66,7 +66,7 @@ describe('header and run details in a browser (file://)', { timeout: 60_000 }, (
     assertBuilt();
     workDir = mkdtempSync(path.join(tmpdir(), 'loupe-overview-'));
     report = JSON.parse(readFileSync(SAMPLE, 'utf8')) as LoupeReport;
-    report.run.git = { commit: COMMIT, branch: 'feature/media-viewers', remote: 'https://github.com/qartisan/playwright-loupe', dirty: null };
+    report.run.git = { commit: COMMIT, branch: 'feature/media-viewers', remote: 'https://github.com/qartisan/playwright-loupe', dirty: true };
     report.run.environment = { ...report.run.environment, name: 'staging', ci: true, ciProvider: 'github-actions' };
     report.run.shard = { current: 2, total: 4 };
     urls['short'] = writeReport('short', report, 'Sample run');
@@ -153,7 +153,7 @@ describe('header and run details in a browser (file://)', { timeout: 60_000 }, (
     const labels = (name: string) => card.locator(`dl[aria-labelledby="run-details-${name.toLowerCase().replace(' ', '-')}"] > div > dt`).allTextContents();
     // No scope row: the selection was read, the Test selection group says it.
     expect(await labels('Run')).toEqual(['CI', 'Workers', 'Shard']);
-    expect(await labels('Code')).toEqual(['Commit', 'Branch', 'Repository']);
+    expect(await labels('Code')).toEqual(['Commit', 'Branch', 'Repository', 'Uncommitted changes']);
     expect(await labels('Environment')).toEqual(['Playwright', 'Loupe', 'Node', 'OS']);
     expect(await labels('Test selection')).toEqual(['Projects', 'Grep invert', 'Config', 'Compared', 'Id']);
     // Each <dl> is named by its heading.
@@ -161,7 +161,7 @@ describe('header and run details in a browser (file://)', { timeout: 60_000 }, (
       const id = await card.locator('h3', { hasText: name }).getAttribute('id');
       expect(await card.locator(`dl[aria-labelledby="${id}"]`).count()).toBe(1);
     }
-    expect(await card.locator('dl > div > dd').count()).toBe(15);
+    expect(await card.locator('dl > div > dd').count()).toBe(16);
     const value = (label: string) => card.locator('dl > div', { has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) }).locator('dd');
     // The sample is a partial run, filtered with --grep-invert: said by the selection, not by a scope row.
     expect(report.run.scopeReasons).toEqual(['grep']);
@@ -171,6 +171,8 @@ describe('header and run details in a browser (file://)', { timeout: 60_000 }, (
     expect(await value('Shard').textContent()).toBe('2 of 4');
     expect(await value('CI').textContent()).toBe('GitHub Actions');
     expect(await value('Repository').locator('a').count()).toBe(0);
+    // In words, plain text: no colour, no icon, no tooltip.
+    expect(await value('Uncommitted changes').evaluate((dd) => [dd.textContent, dd.children.length, dd.getAttribute('title')])).toEqual(['yes', 0, null]);
     const commit = value('Commit').locator('code');
     expect(await commit.textContent()).toBe('4fe7a5e');
     expect(await commit.getAttribute('title')).toBe(COMMIT);

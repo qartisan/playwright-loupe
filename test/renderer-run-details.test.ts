@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SCOPE_REASONS } from '../src/core/scope.js';
-import { ciText, runDetails, scopeText, shardText } from '../src/renderer/runDetails.js';
+import { ciText, dirtyText, runDetails, scopeText, shardText } from '../src/renderer/runDetails.js';
 import { selectionPillText } from '../src/renderer/selection.js';
 import type { LoupeReport } from '../src/schema/v2.js';
 import { PLAIN_SELECTION, makeSelection } from './helpers/history.js';
@@ -45,7 +45,7 @@ describe('runDetails', () => {
     });
     expect(groups(part)).toEqual([
       ['Run', [['CI', 'GitHub Actions'], ['Workers', '4'], ['Shard', '2 of 4']]],
-      ['Code', [['Commit', '4fe7a5e', '4fe7a5e1c2d3b4a5968778695a4b3c2d1e0f9a8b'], ['Branch', 'main'], ['Repository', 'https://github.com/o/r']]],
+      ['Code', [['Commit', '4fe7a5e', '4fe7a5e1c2d3b4a5968778695a4b3c2d1e0f9a8b'], ['Branch', 'main'], ['Repository', 'https://github.com/o/r'], ['Uncommitted changes', 'unknown']]],
       ['Environment', [['Playwright', '1.64.0'], ['Loupe', '0.1.0'], ['Node', 'v22.12.0'], ['OS', 'linux-x64']]],
       ['Test selection', PLAIN_ROWS],
     ]);
@@ -79,9 +79,29 @@ describe('runDetails', () => {
     }
   });
 
+  it('says whether the tree had uncommitted changes, in words, after the commit it is about', () => {
+    const code = (dirty: boolean | null) => groups(report({ git: { commit: '4fe7a5e1c2d3b4a5968778695a4b3c2d1e0f9a8b', branch: null, remote: null, dirty } }))[1];
+    expect(code(true)).toEqual(['Code', [['Commit', '4fe7a5e', '4fe7a5e1c2d3b4a5968778695a4b3c2d1e0f9a8b'], ['Uncommitted changes', 'yes']]]);
+    expect(code(false)?.[1]).toContainEqual(['Uncommitted changes', 'no']);
+    // Loupe could not tell: said, never left out, never "no".
+    expect(code(null)?.[1]).toContainEqual(['Uncommitted changes', 'unknown']);
+  });
+
+  it('says nothing of uncommitted changes without a commit: they would be about nothing', () => {
+    for (const dirty of [true, false, null]) {
+      expect(runDetails(report({ git: { commit: null, branch: 'main', remote: null, dirty } })).flatMap((group) => group.rows.map((row) => row.label))).not.toContain('Uncommitted changes');
+    }
+  });
+
   it('keeps a group with a single field', () => {
     const part = report({ git: { commit: null, branch: 'main', remote: null, dirty: null } });
     expect(groups(part)[1]).toEqual(['Code', [['Branch', 'main']]]);
+  });
+});
+
+describe('dirtyText', () => {
+  it('is yes, no, or unknown when the report could not tell or a run file did not say', () => {
+    expect([true, false, null, undefined].map(dirtyText)).toEqual(['yes', 'no', 'unknown', 'unknown']);
   });
 });
 
