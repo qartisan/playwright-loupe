@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { extract } from '../../src/core/history/runFile.js';
@@ -5,6 +6,15 @@ import type { HistoryRunFile, HistoryTest } from '../../src/schema/history-v1.js
 import type { LoupeReport, TestCase } from '../../src/schema/v2.js';
 import { ROOT } from './fixtures.js';
 import { makeRunFile } from './history.js';
+
+/**
+ * The git values of a simulated run, as a real one records them: a commit (derived from the run id, so no draw of
+ * the generator: the rest of the window stays as it was), its branch, and its uncommitted changes, which a local
+ * run usually has (4 runs of 5 here) and a CI run does not.
+ */
+export function simulatedGit(id: string, k: number, stream: HistoryRunFile['run']['stream']): HistoryRunFile['run']['git'] {
+  return { commit: createHash('sha1').update(id).digest('hex'), branch: 'main', dirty: stream.origin === 'ci' ? false : k % 5 !== 0 };
+}
 
 /**
  * Deterministic pseudo-random numbers in [0, 1): a linear congruential generator modulo 2^31 with a full period,
@@ -100,7 +110,8 @@ export function simulateWindow(report: LoupeReport, runs = 20, stream: HistoryRu
       }
       tests.push(row);
     }
-    return makeRunFile({ id: runId(rnd, k), startedAt: new Date(start - k * day).toISOString(), stream }, tests);
+    const id = runId(rnd, k);
+    return makeRunFile({ id, startedAt: new Date(start - k * day).toISOString(), stream, git: simulatedGit(id, k, stream) }, tests);
   });
 }
 
@@ -201,7 +212,8 @@ export function calibratedWindow(report: LoupeReport, model: FailureModel, runs 
       }
       return row;
     });
-    files.push(makeRunFile({ id: runId(rnd, k), startedAt: new Date(start - k * day).toISOString(), stream }, tests));
+    const id = runId(rnd, k);
+    files.push(makeRunFile({ id, startedAt: new Date(start - k * day).toISOString(), stream, git: simulatedGit(id, k, stream) }, tests));
   }
   return files.reverse();
 }

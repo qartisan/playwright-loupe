@@ -69,6 +69,8 @@ function embeddedRun(file: HistoryRunFile, notes: ReadonlyMap<string, RunNotes>)
     excluded: run.excluded?.reason ?? null,
     commit: run.git.commit,
     branch: run.git.branch,
+    // Only when known: absent reads as unknown, as in run files.
+    ...(run.git.dirty == null ? {} : { dirty: run.git.dirty }),
     stats: run.stats,
     projects: run.projects.map((project): [string, number] => [project.name, project.retries]),
     sameSignatures: file.signatureVersion === SIGNATURE_VERSION,

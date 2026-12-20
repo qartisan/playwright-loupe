@@ -74,7 +74,11 @@ export interface HistoryRun {
   /** Set at launch with `LOUPE_EXCLUDE`. `cut`: the reason was cut (and ends with `…`), written only then. */
   excluded: { reason: string; cut?: true } | null;
   ciProvider: string | null;
-  git: { commit: string | null; branch: string | null };
+  /**
+   * As the report's `run.git`, without the remote. `dirty`: whether the working tree had uncommitted changes, written
+   * only when known. Absent (files written before it existed, or unknown) reads as null.
+   */
+  git: { commit: string | null; branch: string | null; dirty?: boolean | null };
   stats: { total: number; passed: number; failed: number; flaky: number; skipped: number };
   projects: Array<{ name: string; retries: number }>;
   /** Errors outside tests. */
@@ -278,6 +282,8 @@ export interface EmbeddedRun extends RunNotes {
   excluded: string | null;
   commit: string | null;
   branch: string | null;
+  /** Whether the run's working tree had uncommitted changes; only when known. */
+  dirty?: boolean;
   stats: HistoryRun['stats'];
   /** The retries of each project of the run: `[name, retries]`, as `HistoryRun.projects`. */
   projects: Array<[name: string, retries: number]>;

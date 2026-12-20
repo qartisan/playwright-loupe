@@ -104,7 +104,7 @@ function isProject(value: unknown): boolean {
 }
 
 function isGit(value: unknown): boolean {
-  return isObject(value) && isNullable(value['commit'], isString) && isNullable(value['branch'], isString);
+  return isObject(value) && isNullable(value['commit'], isString) && isNullable(value['branch'], isString) && isOptional(value['dirty'], (dirty) => dirty === null || isBoolean(dirty));
 }
 
 function isPattern(value: unknown): boolean {
@@ -183,7 +183,11 @@ export function parseRunFile(text: string): HistoryRunFile | 'newer' | 'corrupt'
     isRun(value['run']) &&
     Array.isArray(value['tests']) &&
     value['tests'].every(isTest);
-  return valid ? (value as unknown as HistoryRunFile) : 'corrupt';
+  if (!valid) return 'corrupt';
+  const file = value as unknown as HistoryRunFile;
+  // Unknown when the file does not say: written before Loupe recorded it, or when the run could not tell.
+  file.run.git.dirty ??= null;
+  return file;
 }
 
 /**

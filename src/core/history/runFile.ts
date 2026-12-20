@@ -105,7 +105,8 @@ export function encodeRun(report: LoupeReport, meta: RunMeta): HistoryRunFile {
       merged: meta.merged,
       excluded: meta.excluded,
       ciProvider: run.environment.ciProvider,
-      git: { commit: run.git.commit, branch: run.git.branch },
+      // The uncommitted changes only when known: a file without them reads as unknown.
+      git: { commit: run.git.commit, branch: run.git.branch, ...(run.git.dirty === null ? {} : { dirty: run.git.dirty }) },
       stats: { ...run.stats },
       projects: report.projects.map((project) => ({ name: project.name, retries: Math.max(project.retries, meta.projectRetries?.get(project.name) ?? 0) })),
       errors: run.errors.map((error): HistoryError => {

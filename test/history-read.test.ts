@@ -9,6 +9,7 @@ import { runIdentity } from '../src/core/history/record.js';
 import { parseRunFileName, runFileName, streamHash } from '../src/core/history/runFile.js';
 import { MAX_SCRIPT } from '../src/core/selection.js';
 import { REDACTED } from '../src/shared/redaction.js';
+import type { HistoryRunFile } from '../src/schema/history-v1.js';
 import { daysAgo, makeRunFile, makeSelection, putRunFile, readRunFile } from './helpers/history.js';
 
 const NOW = Date.parse('2026-11-11T12:00:00.000Z');
@@ -51,15 +52,30 @@ describe('stream hash and file names', () => {
 describe('parseRunFile', () => {
   const file = makeRunFile();
 
+  /** `file` as read: without uncommitted changes in it, they are unknown. */
+  const read = (written: HistoryRunFile): HistoryRunFile => ({ ...written, run: { ...written.run, git: { dirty: null, ...written.run.git } } });
+
   it('reads a run file, unknown optional keys included', () => {
-    expect(parseRunFile(JSON.stringify(file))).toEqual(file);
-    expect(parseRunFile(JSON.stringify({ ...file, later: { key: 1 } }))).toMatchObject({ run: file.run });
+    expect(parseRunFile(JSON.stringify(file))).toEqual(read(file));
+    expect(parseRunFile(JSON.stringify({ ...file, later: { key: 1 } }))).toMatchObject({ run: read(file).run });
+  });
+
+  it('reads the uncommitted changes as written, and a file without them as unknown (null)', () => {
+    const git = (value: unknown) => parseRunFile(JSON.stringify({ ...file, run: { ...file.run, git: { commit: 'abc', branch: null, ...(value === undefined ? {} : { dirty: value }) } } }));
+    expect(git(true)).toMatchObject({ run: { git: { commit: 'abc', branch: null, dirty: true } } });
+    expect(git(false)).toMatchObject({ run: { git: { commit: 'abc', branch: null, dirty: false } } });
+    expect(git(null)).toMatchObject({ run: { git: { commit: 'abc', branch: null, dirty: null } } });
+    expect((git(undefined) as HistoryRunFile).run.git).toEqual({ commit: 'abc', branch: null, dirty: null });
+  });
+
+  it('a malformed value of the uncommitted changes makes the file corrupt, as any malformed key', () => {
+    for (const dirty of ['yes', 1, 0, {}, []]) expect(parseRunFile(JSON.stringify({ ...file, run: { ...file.run, git: { commit: null, branch: null, dirty } } }))).toBe('corrupt');
   });
 
   it('reads a file without a selection (written before selections), and one with', () => {
     const { selection, ...bare } = file.run;
     expect(selection?.id).toMatch(/^[0-9a-f]{16}$/);
-    expect(parseRunFile(JSON.stringify({ ...file, run: bare }))).toEqual({ ...file, run: bare });
+    expect(parseRunFile(JSON.stringify({ ...file, run: bare }))).toEqual(read({ ...file, run: bare }));
     // A key added to the selection later is read as before.
     expect(parseRunFile(JSON.stringify({ ...file, run: { ...file.run, selection: { ...selection, later: 1 } } }))).toMatchObject({ run: { selection } });
   });
@@ -94,7 +110,8 @@ describe('parseRunFile', () => {
 });
 
 describe('decodeRunFile', () => {
-  const file = makeRunFile();
+  // Uncommitted changes given, so the file reads as written (a file without them is tested with parseRunFile).
+  const file = makeRunFile({ git: { commit: null, branch: null, dirty: null } });
   const text = JSON.stringify(file);
 
   it('gunzips, then parses', async () => {

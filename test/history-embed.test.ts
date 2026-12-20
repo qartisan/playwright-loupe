@@ -229,6 +229,20 @@ describe('deriveEmbedded', () => {
     });
   });
 
+  it('carries the uncommitted changes of each past run when known, and nothing when unknown (a file without them included)', () => {
+    const files = [true, false, null, undefined].map((dirty, index) => {
+      const file = run(`r${index}`, index + 1, [row('a', 'P')]);
+      file.run = { ...file.run, git: { commit: 'abc', branch: 'main', ...(dirty === undefined ? {} : { dirty }) } };
+      return file;
+    });
+    const value = deriveEmbedded(report(['a']), { runs: files, others: [], skipped: 0 }, OPTIONS);
+    const byId = Object.fromEntries((value?.runs ?? []).map((entry) => [entry.id, 'dirty' in entry ? entry.dirty : 'absent']));
+    expect(byId).toEqual({ r0: true, r1: false, r2: 'absent', r3: 'absent' });
+    // Next to the commit it describes.
+    const keys = Object.keys(value?.runs.find((entry) => entry.id === 'r0') ?? {});
+    expect(keys.slice(keys.indexOf('commit'), keys.indexOf('commit') + 3)).toEqual(['commit', 'branch', 'dirty']);
+  });
+
   it('gives each distinct selection of the window once, without the script label and the reasons, which each run keeps', () => {
     const smoke = makeSelection({ grep: [{ source: '@smoke', flags: 'gi', from: 'cli' }], script: 'smoke' });
     const withRun = (file: HistoryRunFile, extra: Partial<HistoryRunFile['run']>): HistoryRunFile => ({ ...file, run: { ...file.run, ...extra } });

@@ -15,7 +15,7 @@ import type { HistoryRunFile } from '../src/schema/history-v1.js';
 import type { Attempt, AttemptStatus, LoupeReport, Outcome, TestCase } from '../src/schema/v2.js';
 import { REDACTED } from '../src/shared/redaction.js';
 import { DEFAULT_REDACT } from '../src/core/redact.js';
-import { NO_NOTES, readRunFile } from './helpers/history.js';
+import { NO_NOTES, makeRunFile, readRunFile } from './helpers/history.js';
 
 const CLI = '/project/node_modules/@playwright/test/cli.js';
 
@@ -316,6 +316,13 @@ describe('the run file', () => {
     });
   });
 
+  it('records whether the tree had uncommitted changes when known, and leaves the key out when unknown', () => {
+    expect((buildRunFile(report(tests, { git: { commit: 'abc', branch: 'main', remote: null, dirty: true } }), context()) as HistoryRunFile).run.git).toEqual({ commit: 'abc', branch: 'main', dirty: true });
+    expect((buildRunFile(report(tests, { git: { commit: 'abc', branch: 'main', remote: null, dirty: false } }), context()) as HistoryRunFile).run.git).toEqual({ commit: 'abc', branch: 'main', dirty: false });
+    // Unknown: no key, as in a file written before Loupe recorded it.
+    expect(Object.keys(run.run.git)).toEqual(['commit', 'branch']);
+  });
+
   it('packs each test, with the failed attempts of failed and flaky tests', () => {
     expect(run.tests).toEqual([
       { id: 'p', t: ['web', 'a.spec.ts', 'Cart', 'test p'], o: 'P', d: 10 },
@@ -339,6 +346,12 @@ describe('the run file', () => {
       { id: 'r', r: 2, t: ['web', 'a.spec.ts', 'Cart', 'test r'], o: 'P', d: 10 },
     ]);
     expect(extract(long).length).toBeLessThanOrEqual(EXTRACT_CHARS);
+  });
+
+  it('replays a file as written: its uncommitted changes are no text and stay as they are', () => {
+    const replay = createReplay({ mode: 'extend', patterns: [], values: ['abc', 'main'] }, '/home/someuser');
+    for (const dirty of [true, false, null]) expect(replayRun(makeRunFile({ git: { commit: 'abc', branch: 'main', dirty } }), replay).run.git.dirty).toBe(dirty);
+    expect(replayRun(makeRunFile(), replay).run.git).toEqual({ commit: null, branch: null });
   });
 
   it('keeps the run errors, as extracts', () => {
